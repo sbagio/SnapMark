@@ -4,7 +4,8 @@ build/
 *.o
 *.d
 
-# Assembled app bundle (built locally via make install)
+# Assembled app bundle. build.noindex/ hides it from Spotlight; SnapMark.app/ is the old location.
+build.noindex/
 SnapMark.app/
 
 # Xcode
