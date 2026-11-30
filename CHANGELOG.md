@@ -2,6 +2,18 @@
 
 All notable changes to SnapMark are documented in this file.
 
+## [Unreleased]
+
+### Added
+- Curved arrows. A freshly drawn arrow shows two handles at ⅓ and ⅔ of its length;
+  drag either one to bend the shaft through it, and the arrowhead turns to follow
+  the curve. Each handle drag is one undo step. The handles stay until you start
+  another shape or switch tools, and never appear in a copied or saved image.
+
+### Changed
+- `make build` assembles the app in `build.noindex/SnapMark.app` instead of the repo
+  root, so Spotlight lists only the installed `/Applications/SnapMark.app`.
+
 ## [1.2.1] - 2026-09-16
 
 ### Fixed
