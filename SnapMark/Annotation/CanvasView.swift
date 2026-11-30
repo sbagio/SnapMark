@@ -23,6 +23,18 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     // Active text field for text tool
     private var activeTextField: NSTextField?
 
+    /// The arrow just drawn stays editable: two handles on it bend the shaft.
+    /// Editing ends when another shape is started or the tool changes.
+    private enum BendHandle { case first, second }
+    private static let handleRadius: CGFloat = 5
+    private static let handleHitRadius: CGFloat = 10
+    private static let handleStrokeWidth: CGFloat = 1.5
+    private var editingArrowIndex: Int?
+    private var draggingHandle: BendHandle?
+    /// Shown in place of the stored arrow while a handle is dragged; committed on mouse-up
+    /// so the whole drag is one undo step.
+    private var bendPreview: AnnotationItem.ArrowAnnotation?
+
     init(frame: NSRect, store: AnnotationStore, baseImage: CGImage) {
         self.store = store
         self.baseImage = baseImage
@@ -64,12 +76,34 @@ final class CanvasView: NSView, NSTextFieldDelegate {
 
         // 2. Draw committed annotations.
         // The CGContext CTM is Y-down (from isFlipped=true), matching stored coords.
-        for item in store.annotations {
-            AnnotationRenderer.draw(item, in: ctx)
+        for (index, item) in store.annotations.enumerated() {
+            if index == editingArrowIndex, let preview = bendPreview {
+                AnnotationRenderer.drawArrow(preview, in: ctx)
+            } else {
+                AnnotationRenderer.draw(item, in: ctx)
+            }
         }
 
         // 3. Draw in-progress stroke
         drawInProgress(in: ctx)
+
+        // 4. Bend handles — on screen only; export renders the store, never these.
+        if let arrow = bendPreview ?? editingArrow {
+            drawHandle(at: arrow.bend1, in: ctx)
+            drawHandle(at: arrow.bend2, in: ctx)
+        }
+    }
+
+    private func drawHandle(at point: CGPoint, in ctx: CGContext) {
+        let r = Self.handleRadius
+        let rect = CGRect(x: point.x - r, y: point.y - r, width: r * 2, height: r * 2)
+        ctx.saveGState()
+        ctx.setFillColor(NSColor.white.cgColor)
+        ctx.setStrokeColor(NSColor.darkGray.cgColor)
+        ctx.setLineWidth(Self.handleStrokeWidth)
+        ctx.fillEllipse(in: rect)
+        ctx.strokeEllipse(in: rect)
+        ctx.restoreGState()
     }
 
     private func drawInProgress(in ctx: CGContext) {
@@ -82,8 +116,8 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         switch store.currentTool {
         case .arrow:
             AnnotationRenderer.drawArrow(
-                tail: start, head: current,
-                color: color, strokeWidth: width, in: ctx
+                AnnotationItem.ArrowAnnotation(tail: start, head: current, color: color, strokeWidth: width),
+                in: ctx
             )
         case .rectangle:
             let rect = normalizedRect(from: start, to: current)
@@ -107,6 +141,13 @@ final class CanvasView: NSView, NSTextFieldDelegate {
 
         let point = convert(event.locationInWindow, from: nil)
 
+        if let arrow = editingArrow, let handle = handle(at: point, on: arrow) {
+            draggingHandle = handle
+            bendPreview = arrow
+            return
+        }
+        endArrowEditing()
+
         switch store.currentTool {
         case .arrow, .rectangle, .highlight:
             inProgressStart = point
@@ -117,13 +158,34 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard store.currentTool != .text else { return }
         let point = convert(event.locationInWindow, from: nil)
+        if let handle = draggingHandle, var preview = bendPreview {
+            switch handle {
+            case .first:  preview.bend1 = point
+            case .second: preview.bend2 = point
+            }
+            bendPreview = preview
+            needsDisplay = true
+            return
+        }
+        guard store.currentTool != .text else { return }
         inProgressCurrent = point
         needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
+        if draggingHandle != nil {
+            if let index = editingArrowIndex, let preview = bendPreview,
+               case .arrow(let stored) = store.annotations[safe: index],
+               stored.bend1 != preview.bend1 || stored.bend2 != preview.bend2 {
+                store.replace(at: index, with: .arrow(preview))
+            }
+            draggingHandle = nil
+            bendPreview = nil
+            needsDisplay = true
+            return
+        }
+
         guard
             store.currentTool != .text,
             let start = inProgressStart,
@@ -147,6 +209,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
                 color: store.currentColor,
                 strokeWidth: store.strokeWidth
             )))
+            editingArrowIndex = store.annotations.count - 1
 
         case .rectangle:
             let rect = normalizedRect(from: start, to: current)
@@ -225,6 +288,31 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         )
     }
 
+    // MARK: - Arrow Bending
+
+    /// The arrow whose handles are showing. Re-validated on every read because undo
+    /// and clear change the store underneath the canvas.
+    private var editingArrow: AnnotationItem.ArrowAnnotation? {
+        guard let index = editingArrowIndex,
+              case .arrow(let arrow) = store.annotations[safe: index] else { return nil }
+        return arrow
+    }
+
+    private func handle(at point: CGPoint, on arrow: AnnotationItem.ArrowAnnotation) -> BendHandle? {
+        let d1 = hypot(point.x - arrow.bend1.x, point.y - arrow.bend1.y)
+        let d2 = hypot(point.x - arrow.bend2.x, point.y - arrow.bend2.y)
+        guard min(d1, d2) <= Self.handleHitRadius else { return nil }
+        return d1 <= d2 ? .first : .second
+    }
+
+    func endArrowEditing() {
+        guard editingArrowIndex != nil else { return }
+        editingArrowIndex = nil
+        draggingHandle = nil
+        bendPreview = nil
+        needsDisplay = true
+    }
+
     // MARK: - Helpers
 
     private func normalizedRect(from a: CGPoint, to b: CGPoint) -> CGRect {
@@ -234,5 +322,11 @@ final class CanvasView: NSView, NSTextFieldDelegate {
             width: abs(b.x - a.x),
             height: abs(b.y - a.y)
         )
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
     }
 }

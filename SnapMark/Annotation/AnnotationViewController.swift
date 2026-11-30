@@ -87,8 +87,10 @@ final class AnnotationViewController: NSViewController {
         }
         // Switching tools changes the cursor (crosshair ↔ iBeam); cursor rects
         // are only rebuilt on invalidation, so trigger it on tool change.
+        // A new tool also ends bending the last arrow, so its handles disappear.
         store.onToolChanged = { [weak self] in
             guard let canvas = self?.canvasView else { return }
+            canvas.endArrowEditing()
             canvas.window?.invalidateCursorRects(for: canvas)
         }
         store.onCopy        = { [weak self] in self?.handleCopy() }

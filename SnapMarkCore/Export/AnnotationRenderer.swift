@@ -9,8 +9,7 @@ public enum AnnotationRenderer {
         ctx.saveGState()
         switch item {
         case .arrow(let a):
-            drawArrow(tail: a.tail, head: a.head,
-                      color: a.color, strokeWidth: a.strokeWidth, in: ctx)
+            drawArrow(a, in: ctx)
         case .rectangle(let r):
             drawRect(r.rect, color: r.color, strokeWidth: r.strokeWidth, in: ctx)
         case .text(let t):
@@ -23,49 +22,23 @@ public enum AnnotationRenderer {
 
     // MARK: - Arrow
 
-    public static func drawArrow(
-        tail: CGPoint,
-        head: CGPoint,
-        color: NSColor,
-        strokeWidth: CGFloat,
-        in ctx: CGContext
-    ) {
-        ctx.setStrokeColor(color.cgColor)
-        ctx.setFillColor(color.cgColor)
-        ctx.setLineWidth(strokeWidth)
+    public static func drawArrow(_ arrow: AnnotationItem.ArrowAnnotation, in ctx: CGContext) {
+        guard let g = ArrowGeometry(arrow) else { return }
+        ctx.setStrokeColor(arrow.color.cgColor)
+        ctx.setFillColor(arrow.color.cgColor)
+        ctx.setLineWidth(arrow.strokeWidth)
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
 
-        let wingLength: CGFloat = max(14, strokeWidth * 5)
-        let wingAngle: CGFloat = .pi * 25.0 / 180.0
+        if g.hasShaft {
+            ctx.move(to: g.shaftStart)
+            ctx.addCurve(to: g.shaftEnd, control1: g.shaftControl1, control2: g.shaftControl2)
+            ctx.strokePath()
+        }
 
-        let dx = head.x - tail.x
-        let dy = head.y - tail.y
-        guard abs(dx) > 0.001 || abs(dy) > 0.001 else { return }
-        let angle = atan2(dy, dx)
-
-        let baseSetback = wingLength * cos(wingAngle)
-        let shaftEnd = CGPoint(
-            x: head.x - baseSetback * cos(angle),
-            y: head.y - baseSetback * sin(angle)
-        )
-
-        ctx.move(to: tail)
-        ctx.addLine(to: shaftEnd)
-        ctx.strokePath()
-
-        let wing1 = CGPoint(
-            x: head.x - wingLength * cos(angle - wingAngle),
-            y: head.y - wingLength * sin(angle - wingAngle)
-        )
-        let wing2 = CGPoint(
-            x: head.x - wingLength * cos(angle + wingAngle),
-            y: head.y - wingLength * sin(angle + wingAngle)
-        )
-
-        ctx.move(to: head)
-        ctx.addLine(to: wing1)
-        ctx.addLine(to: wing2)
+        ctx.move(to: g.tip)
+        ctx.addLine(to: g.wing1)
+        ctx.addLine(to: g.wing2)
         ctx.closePath()
         ctx.fillPath()
     }

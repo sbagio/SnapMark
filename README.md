@@ -9,7 +9,7 @@ A lightweight native macOS screenshot annotation tool that lives in your menu ba
 ## Features
 
 - **Instant capture** — global hotkey dims the screen, crosshair lets you drag a region
-- **Annotation tools** — Arrow, Rectangle, Text, Highlight
+- **Annotation tools** — Arrow (drag its two handles to curve it), Rectangle, Text, Highlight
 - **8-color palette** + 3 stroke thickness levels (persisted across sessions)
 - **Undo** (Cmd+Z)
 - **Export** — Cmd+C to copy, Cmd+S to save, Cmd+Return for both

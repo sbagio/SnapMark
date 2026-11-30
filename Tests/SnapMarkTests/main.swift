@@ -357,6 +357,193 @@ do {
     check("formattedDate: older doesn't say Yesterday", !oldResult.hasPrefix("Yesterday"))
 }
 
+// ─── Curved arrows ───────────────────────────────────────────────────────────
+
+@MainActor
+func near(_ a: CGPoint, _ b: CGPoint, _ tolerance: CGFloat = 0.01) -> Bool {
+    abs(a.x - b.x) <= tolerance && abs(a.y - b.y) <= tolerance
+}
+
+@MainActor
+func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {
+    hypot(b.x - a.x, b.y - a.y)
+}
+
+section("Curved arrows: model")
+do {
+    let a = AnnotationItem.ArrowAnnotation(
+        tail: .zero, head: CGPoint(x: 90, y: 30), color: .red, strokeWidth: 3)
+    check("default bend1 sits at ⅓ of the line", near(a.bend1, CGPoint(x: 30, y: 10)))
+    check("default bend2 sits at ⅔ of the line", near(a.bend2, CGPoint(x: 60, y: 20)))
+    check("a fresh arrow is straight", !a.isCurved)
+
+    var bent = a
+    bent.bend1 = CGPoint(x: 30, y: -40)
+    check("moving a bend makes it curved", bent.isCurved)
+}
+
+section("Curved arrows: the curve passes through both handles")
+do {
+    let tail = CGPoint(x: 10, y: 100)
+    let head = CGPoint(x: 250, y: 80)
+    let bend1 = CGPoint(x: 60, y: 10)
+    let bend2 = CGPoint(x: 190, y: 160)
+    let (c1, c2) = ArrowGeometry.bezierControls(tail: tail, bend1: bend1, bend2: bend2, head: head)
+    let at13 = ArrowGeometry.pointOnCubic(tail, c1, c2, head, t: 1.0 / 3.0)
+    let at23 = ArrowGeometry.pointOnCubic(tail, c1, c2, head, t: 2.0 / 3.0)
+    check("curve passes through bend1", near(at13, bend1, 1e-6))
+    check("curve passes through bend2", near(at23, bend2, 1e-6))
+    check("curve starts at the tail", near(ArrowGeometry.pointOnCubic(tail, c1, c2, head, t: 0), tail, 1e-9))
+    check("curve ends at the head",   near(ArrowGeometry.pointOnCubic(tail, c1, c2, head, t: 1), head, 1e-9))
+}
+
+section("Curved arrows: straight arrows render exactly as before")
+do {
+    // The pre-curve renderer's formula, kept here as the regression reference.
+    let tail = CGPoint(x: 20, y: 30)
+    let head = CGPoint(x: 220, y: 130)
+    let width: CGFloat = 3
+    let wingLength = max(14, width * 5)
+    let wingAngle = CGFloat.pi * 25 / 180
+    let angle = atan2(head.y - tail.y, head.x - tail.x)
+    let setback = wingLength * cos(wingAngle)
+    let oldShaftEnd = CGPoint(x: head.x - setback * cos(angle), y: head.y - setback * sin(angle))
+    let oldWing1 = CGPoint(x: head.x - wingLength * cos(angle - wingAngle),
+                           y: head.y - wingLength * sin(angle - wingAngle))
+    let oldWing2 = CGPoint(x: head.x - wingLength * cos(angle + wingAngle),
+                           y: head.y - wingLength * sin(angle + wingAngle))
+
+    let arrow = AnnotationItem.ArrowAnnotation(tail: tail, head: head, color: .red, strokeWidth: width)
+    if let g = ArrowGeometry(arrow) {
+        check("straight: shaft starts at the tail", near(g.shaftStart, tail))
+        check("straight: shaft ends where it used to", near(g.shaftEnd, oldShaftEnd))
+        check("straight: tip is the head",            near(g.tip, head))
+        check("straight: wing1 unchanged",            near(g.wing1, oldWing1))
+        check("straight: wing2 unchanged",            near(g.wing2, oldWing2))
+        check("straight: has a shaft",                g.hasShaft)
+    } else {
+        check("straight: geometry exists", false)
+    }
+}
+
+section("Curved arrows: the head follows the bend")
+do {
+    // Bends pulled upward (negative y): the shaft arrives at the head from above.
+    let tail = CGPoint(x: 0, y: 100)
+    let head = CGPoint(x: 300, y: 100)
+    var arrow = AnnotationItem.ArrowAnnotation(tail: tail, head: head, color: .red, strokeWidth: 3)
+    arrow.bend1 = CGPoint(x: 100, y: 20)
+    arrow.bend2 = CGPoint(x: 200, y: 20)
+    let wingLength = ArrowGeometry.wingLength(strokeWidth: 3)
+    let setback = wingLength * cos(ArrowGeometry.wingAngle)
+
+    if let g = ArrowGeometry(arrow) {
+        check("curved: tip is the head", near(g.tip, head))
+        check("curved: shaft ends one head-length back from the tip",
+              abs(distance(g.shaftEnd, head) - setback) < 0.05)
+        check("curved: shaft end lies above the straight line (follows the bend)",
+              g.shaftEnd.y < head.y - 1)
+        check("curved: wings are one wing-length from the tip",
+              abs(distance(g.wing1, head) - wingLength) < 0.01 &&
+              abs(distance(g.wing2, head) - wingLength) < 0.01)
+        // Head axis runs from shaftEnd to tip; the wings sit symmetrically on it.
+        let axis = CGPoint(x: head.x - g.shaftEnd.x, y: head.y - g.shaftEnd.y)
+        let cross1 = axis.x * (g.wing1.y - head.y) - axis.y * (g.wing1.x - head.x)
+        let cross2 = axis.x * (g.wing2.y - head.y) - axis.y * (g.wing2.x - head.x)
+        check("curved: wings are mirrored across the head axis", abs(cross1 + cross2) < 0.01)
+    } else {
+        check("curved: geometry exists", false)
+    }
+}
+
+section("Curved arrows: edge cases")
+do {
+    let p = CGPoint(x: 40, y: 40)
+    let dot = AnnotationItem.ArrowAnnotation(tail: p, head: p, color: .red, strokeWidth: 3)
+    check("zero-length straight arrow has no geometry", ArrowGeometry(dot) == nil)
+
+    // Shorter than the arrowhead: draw the head only, never a shaft poking out behind the tail.
+    let stub = AnnotationItem.ArrowAnnotation(
+        tail: CGPoint(x: 0, y: 0), head: CGPoint(x: 6, y: 0), color: .red, strokeWidth: 3)
+    if let g = ArrowGeometry(stub) {
+        check("stub: no shaft", !g.hasShaft)
+        check("stub: head points along tail→head", g.wing1.x < 6 && g.wing2.x < 6)
+    } else {
+        check("stub: geometry exists", false)
+    }
+}
+
+section("Curved arrows: export draws the bend")
+do {
+    let size = 200
+    let cs = CGColorSpaceCreateDeviceRGB()
+    let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+                        space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+    ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
+    let base = ctx.makeImage()!
+    let canvas = CGSize(width: size, height: size)
+
+    let tail = CGPoint(x: 20, y: 150)
+    let head = CGPoint(x: 180, y: 150)
+    let straight = AnnotationItem.ArrowAnnotation(tail: tail, head: head, color: .red, strokeWidth: 6)
+    var curved = straight
+    curved.bend1 = CGPoint(x: 73, y: 50)
+    curved.bend2 = CGPoint(x: 127, y: 50)
+
+    func isRed(_ image: NSImage, at p: CGPoint) -> Bool {
+        guard let rep = image.representations.first as? NSBitmapImageRep,
+              let c = rep.colorAt(x: Int(p.x), y: Int(p.y)) else { return false }
+        return c.redComponent > 0.8 && c.greenComponent < 0.3
+    }
+
+    let curvedImage = ExportService.compositeImage(baseImage: base, annotations: [.arrow(curved)], canvasSize: canvas)
+    let straightImage = ExportService.compositeImage(baseImage: base, annotations: [.arrow(straight)], canvasSize: canvas)
+    check("export: curved arrow paints through bend1", isRed(curvedImage, at: curved.bend1))
+    check("export: curved arrow paints through bend2", isRed(curvedImage, at: curved.bend2))
+    check("export: curved arrow leaves the straight path empty",
+          !isRed(curvedImage, at: CGPoint(x: 100, y: 150)))
+    // Negative control: the same probe points must be empty for a straight arrow,
+    // otherwise the checks above would pass without any bending.
+    check("control: straight arrow does not paint bend1", !isRed(straightImage, at: curved.bend1))
+    check("control: straight arrow paints its own line",  isRed(straightImage, at: CGPoint(x: 100, y: 150)))
+}
+
+section("Curved arrows: bending is one undo step")
+do {
+    let store = AnnotationStore()
+    var changes = 0
+    store.onAnnotationsChanged = { changes += 1 }
+    let straight = AnnotationItem.ArrowAnnotation(
+        tail: .zero, head: CGPoint(x: 90, y: 0), color: .red, strokeWidth: 3)
+    store.add(.arrow(straight))
+
+    var bent = straight
+    bent.bend1 = CGPoint(x: 30, y: 40)
+    store.replace(at: 0, with: .arrow(bent))
+    if case .arrow(let a) = store.annotations[0] {
+        check("replace: stores the bent arrow", a.isCurved && near(a.bend1, bent.bend1))
+    } else {
+        check("replace: stores the bent arrow", false)
+    }
+    check("replace: count unchanged", store.annotations.count == 1)
+    check("replace: notifies", changes == 2)
+
+    store.undo()
+    if case .arrow(let a) = store.annotations.first {
+        check("undo: restores the straight arrow", !a.isCurved)
+    } else {
+        check("undo: restores the straight arrow", false)
+    }
+    check("undo of replace: notifies", changes == 3)
+
+    store.undo()
+    check("second undo: removes the arrow", store.annotations.isEmpty)
+
+    store.replace(at: 5, with: .arrow(bent))
+    check("replace out of range: ignored", store.annotations.isEmpty && !store.undoManager.canUndo)
+}
+
 // ─── Results ──────────────────────────────────────────────────────────────────
 
 print("\n────────────────────────────────")

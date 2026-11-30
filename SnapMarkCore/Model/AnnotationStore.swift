@@ -43,6 +43,21 @@ public final class AnnotationStore: ObservableObject {
         onAnnotationsChanged?()
     }
 
+    /// Swaps one annotation for an edited version (e.g. a bent arrow) as a single
+    /// undo step. Undoing it swaps back, which registers the redo.
+    public func replace(at index: Int, with annotation: AnnotationItem) {
+        guard annotations.indices.contains(index) else { return }
+        let previous = annotations[index]
+        undoManager.beginUndoGrouping()
+        undoManager.registerUndo(withTarget: self) { store in
+            store.replace(at: index, with: previous)
+        }
+        undoManager.setActionName("Edit Annotation")
+        undoManager.endUndoGrouping()
+        annotations[index] = annotation
+        onAnnotationsChanged?()
+    }
+
     private func removeLast() {
         guard !annotations.isEmpty else { return }
         let removed = annotations.removeLast()
