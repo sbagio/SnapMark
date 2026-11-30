@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SnapMark — Build + Bundle Script
 #
-# Produces SnapMark.app in the project root using swift build.
+# Produces build.noindex/SnapMark.app using swift build. The .noindex suffix
+# keeps Spotlight from listing this build copy next to /Applications/SnapMark.app.
 # No Xcode required. Requires macOS 15+ SDK (Command Line Tools).
 #
 # Usage:
@@ -23,7 +24,7 @@ else
     BUILD_DIR=".build/release"
 fi
 
-APP_BUNDLE="$PROJECT_DIR/SnapMark.app"
+APP_BUNDLE="$PROJECT_DIR/build.noindex/SnapMark.app"
 BINARY_NAME="SnapMark"
 BUNDLE_ID="com.snapmark.app"
 
@@ -107,7 +108,7 @@ xattr -cr "$APP_BUNDLE" 2>/dev/null || true
 echo ""
 echo "✓ Built: $APP_BUNDLE"
 echo ""
-echo "Install:  cp -r SnapMark.app /Applications/"
+echo "Install:  make install"
 echo "Launch:   open /Applications/SnapMark.app"
 echo ""
 echo "On first launch, grant Screen Recording permission:"

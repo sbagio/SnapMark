@@ -32,7 +32,8 @@ test:
 # ── Build ──────────────────────────────────────────────────────────────────
 # Tests run before every build so regressions are caught before assembly.
 
-APP_BUNDLE := ./SnapMark.app
+# Must match APP_BUNDLE in scripts/build-app.sh.
+APP_BUNDLE := ./build.noindex/SnapMark.app
 
 .PHONY: build
 build: test
