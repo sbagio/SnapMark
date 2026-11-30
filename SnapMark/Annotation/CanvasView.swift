@@ -22,6 +22,11 @@ final class CanvasView: NSView, NSTextFieldDelegate {
 
     // Active text field for text tool
     private var activeTextField: NSTextField?
+    /// Captured when the field is placed: the label commits in the color it was
+    /// typed in, even if the toolbar color changes before it ends editing.
+    private var activeTextColor: NSColor?
+
+    var isEditingText: Bool { activeTextField != nil }
 
     /// The arrow just drawn stays editable: two handles on it bend the shaft.
     /// Editing ends when another shape is started or the tool changes.
@@ -240,7 +245,8 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         field.isBezeled = false
         field.drawsBackground = true
         field.backgroundColor = NSColor.black.withAlphaComponent(0.35)
-        field.textColor = store.currentColor
+        let color = store.currentColor
+        field.textColor = color
         field.font = .systemFont(ofSize: Self.textFontSize, weight: .semibold)
         field.placeholderAttributedString = NSAttributedString(
             string: "Type label…",
@@ -253,6 +259,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         addSubview(field)
         window?.makeFirstResponder(field)
         activeTextField = field
+        activeTextColor = color
     }
 
     func controlTextDidEndEditing(_ obj: Notification) {
@@ -263,13 +270,32 @@ final class CanvasView: NSView, NSTextFieldDelegate {
             store.add(.text(AnnotationItem.TextAnnotation(
                 origin: textBaselineOrigin(for: field),
                 content: content,
-                color: store.currentColor,
+                color: activeTextColor ?? store.currentColor,
                 fontSize: Self.textFontSize
             )))
         }
+        removeTextField(field)
+    }
 
-        field.removeFromSuperview()
+    /// Ends editing the way a click elsewhere does, so the label is committed.
+    func commitTextEditing() {
+        guard activeTextField != nil else { return }
+        window?.makeFirstResponder(self)
+    }
+
+    /// Drops the label being typed without committing it.
+    func cancelTextEditing() {
+        guard let field = activeTextField else { return }
+        // Detach first: resigning first responder would otherwise end editing
+        // through the delegate and commit the text we are discarding.
+        field.delegate = nil
+        removeTextField(field)
+    }
+
+    private func removeTextField(_ field: NSTextField) {
         activeTextField = nil
+        activeTextColor = nil
+        field.removeFromSuperview()
         needsDisplay = true
         window?.makeFirstResponder(self)
     }

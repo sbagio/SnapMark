@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hotkeyManager = HotkeyManager()
     private let captureService = ScreenCaptureService()
     private var overlayController: OverlayWindowController?
+    private var isCapturing = false
     private var annotationControllers: [AnnotationWindowController] = []
     private var menu: NSMenu!
 
@@ -76,6 +77,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Capture Flow
 
     @objc func startCapture() {
+        // The freeze capture is async. A second hotkey press while it is in flight
+        // would start another and present a second overlay over the first, which
+        // nothing then owns or dismisses.
+        guard !isCapturing else {
+            Log.capture.info("Hotkey ignored: a capture is already in flight")
+            return
+        }
         overlayController?.dismiss()
         overlayController = nil
 
@@ -92,14 +100,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Log.capture.error("No active display available for capture")
             return
         }
+        guard let target = CaptureTarget(screen: cursorScreen) else {
+            Log.capture.error("Screen has no display ID: \(cursorScreen.localizedName, privacy: .public)")
+            return
+        }
 
+        isCapturing = true
         Task { @MainActor [weak self] in
             guard let self else { return }
+            defer { self.isCapturing = false }
             // Freeze the screen BEFORE presenting any overlay, so the bitmap
             // captures the state at hotkey time (open dropdowns included).
             let frozenImage: CGImage
             do {
-                frozenImage = try await self.captureService.captureImage(cgRect: cursorScreen.frame)
+                frozenImage = try await self.captureService.captureImage(of: target)
             } catch {
                 Log.capture.error("Freeze capture failed: \(error.localizedDescription, privacy: .public)")
                 self.presentPermissionAlert()

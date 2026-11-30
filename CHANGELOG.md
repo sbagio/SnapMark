@@ -14,6 +14,24 @@ All notable changes to SnapMark are documented in this file.
 - `make build` assembles the app in `build.noindex/SnapMark.app` instead of the repo
   root, so Spotlight lists only the installed `/Applications/SnapMark.app`.
 
+### Fixed
+- With a monitor stacked above or below the main display, capturing on it froze the
+  main display instead. The display is now matched by ID rather than by comparing
+  frames in two different coordinate systems.
+- With two editors open, Esc or ⌘C in one could close or export the other (and Esc
+  meant for a new capture overlay could close an editor). Editor shortcuts now act
+  only on their own window.
+- Esc while typing a label closed the whole editor and lost every annotation. It
+  now drops just the label being typed.
+- A label still being typed was left out of the copied or saved image. Copy and Save
+  now commit it first.
+- Pressing the capture hotkey twice quickly could leave an orphaned overlay on screen.
+  A second press is ignored while a capture is in flight.
+- Two saves in the same second overwrote each other. The second now gets a `-2`
+  suffix, and saves never replace an existing file.
+- A label committed in the toolbar's current color rather than the color it was
+  typed in, if the color changed mid-typing.
+
 ## [1.2.1] - 2026-09-16
 
 ### Fixed
