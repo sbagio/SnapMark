@@ -3,24 +3,39 @@ import CoreGraphics
 import AppKit
 import SnapMarkCore
 
-/// Captures a single-frame screenshot of a CGRect region.
+/// The screen to capture, resolved on the main actor where NSScreen lives.
+struct CaptureTarget: Sendable {
+    let displayID: CGDirectDisplayID
+    /// Logical size of the screen, in points.
+    let size: CGSize
+    let backingScale: CGFloat
+
+    @MainActor
+    init?(screen: NSScreen) {
+        let key = NSDeviceDescriptionKey("NSScreenNumber")
+        guard let number = screen.deviceDescription[key] as? NSNumber else { return nil }
+        displayID = CGDirectDisplayID(number.uint32Value)
+        size = screen.frame.size
+        backingScale = screen.backingScaleFactor
+    }
+}
+
+/// Captures a single-frame screenshot of a whole display.
 actor ScreenCaptureService {
 
     enum CaptureError: Error, LocalizedError {
         case noDisplay
-        case cropFailed
         case permissionDenied
 
         var errorDescription: String? {
             switch self {
-            case .noDisplay: return "No display found for the selected region."
-            case .cropFailed: return "Failed to crop the captured image."
+            case .noDisplay: return "No display found for the selected screen."
             case .permissionDenied: return "Screen recording permission denied."
             }
         }
     }
 
-    func captureImage(cgRect: CGRect) async throws -> CGImage {
+    func captureImage(of target: CaptureTarget) async throws -> CGImage {
         // 1. Get shareable content (also triggers permission prompt on first use)
         let content: SCShareableContent
         do {
@@ -29,47 +44,31 @@ actor ScreenCaptureService {
                 onScreenWindowsOnly: true
             )
         } catch {
+            Log.capture.error("SCShareableContent failed: \(error.localizedDescription, privacy: .public)")
             throw CaptureError.permissionDenied
         }
 
-        // 2. Find the display that contains the selection
-        guard let display = content.displays.first(where: { $0.frame.intersects(cgRect) })
-              ?? content.displays.first else {
+        // 2. Match the display by ID. Matching by frame compared SCDisplay.frame
+        //    (CG coords, Y-down) with an AppKit rect (Y-up), which never matched a
+        //    display stacked above or below the primary and silently captured the
+        //    primary instead.
+        guard let display = content.displays.first(where: { $0.displayID == target.displayID }) else {
             throw CaptureError.noDisplay
         }
 
-        // 3. Find the matching NSScreen for coordinate conversion.
-        //    cgRect is in AppKit screen coordinates (Y-up), but sourceRect
-        //    needs display-local Y-down coordinates. We MUST use NSScreen.frame
-        //    (AppKit coords) — not SCDisplay.frame (CG coords) — because the
-        //    two differ in Y origin on non-primary displays.
-        guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(cgRect) }) else {
-            throw CaptureError.noDisplay
-        }
-        let backingScale = screen.backingScaleFactor
-
-        // 4. Convert selection from AppKit screen coordinates (Y-up) to
-        //    display-local coordinates (Y-down, origin at top-left of display).
-        //    Shared with the frozen-bitmap crop via CaptureGeometry.
-        let sourceRect = CaptureGeometry.localRect(for: cgRect, screenFrame: screen.frame)
-
-        // 5. Configure capture to grab only the selected region
+        // 3. The whole display, at full backing resolution.
         let filter = SCContentFilter(display: display, excludingWindows: [])
         let config = SCStreamConfiguration()
-        config.sourceRect = sourceRect
-        config.width = Int(cgRect.width * backingScale)
-        config.height = Int(cgRect.height * backingScale)
+        config.sourceRect = CGRect(origin: .zero, size: target.size)
+        config.width = Int(target.size.width * target.backingScale)
+        config.height = Int(target.size.height * target.backingScale)
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.captureResolution = .best
         config.scalesToFit = false
 
-        // 6. Capture — ScreenCaptureKit crops to sourceRect internally,
-        //    so no manual CGImage.cropping(to:) needed.
-        let image = try await SCScreenshotManager.captureImage(
+        return try await SCScreenshotManager.captureImage(
             contentFilter: filter,
             configuration: config
         )
-
-        return image
     }
 }

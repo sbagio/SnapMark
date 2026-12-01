@@ -37,7 +37,7 @@ public final class HistoryStore {
     // MARK: - Save
 
     public func save(_ image: NSImage) {
-        let url = historyDir.appendingPathComponent(ScreenshotFilename.timestamped())
+        let url = ScreenshotFilename.uniqueURL(in: historyDir)
 
         guard let png = image.pngData() else {
             Log.storage.error("Failed to encode history image as PNG")
@@ -45,7 +45,7 @@ public final class HistoryStore {
         }
 
         do {
-            try png.write(to: url)
+            try png.write(to: url, options: .withoutOverwriting)
         } catch {
             Log.storage.error("Failed to write history image: \(error.localizedDescription, privacy: .public)")
         }

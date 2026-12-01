@@ -127,28 +127,21 @@ final class AnnotationViewController: NSViewController {
 
     /// Returns true if the event was consumed.
     func handleKeyEquivalent(_ event: NSEvent) -> Bool {
-        // Escape: cancel without saving
-        if event.keyCode == 53 {
-            closeWindow()
-            return true
-        }
+        guard let command = EditorKeys.command(
+            keyCode: event.keyCode,
+            command: event.modifierFlags.contains(.command),
+            isOwnWindow: event.window != nil && event.window === view.window,
+            isEditingText: canvasView.isEditingText
+        ) else { return false }
 
-        let cmd = event.modifierFlags.contains(.command)
-        guard cmd else { return false }
-
-        switch event.keyCode {
-        case 8:   // c
-            handleCopy()
-            return true
-        case 1:   // s
-            handleSave()
-            return true
-        case 36:  // Return
-            handleCopyAndSave()
-            return true
-        default:
-            return false
+        switch command {
+        case .closeEditor:       closeWindow()
+        case .cancelTextEditing: canvasView.cancelTextEditing()
+        case .copy:              handleCopy()
+        case .save:              handleSave()
+        case .copyAndSave:       handleCopyAndSave()
         }
+        return true
     }
 
     // MARK: - Export Actions
@@ -174,6 +167,9 @@ final class AnnotationViewController: NSViewController {
     }
 
     private func export(copy: Bool, save: Bool) {
+        // A label still being typed only reaches the store when its field ends
+        // editing; commit it first or the export silently leaves it out.
+        canvasView.commitTextEditing()
         let img = compositeImage()
         if copy { ExportService.copyToClipboard(img) }
         HistoryStore.shared.save(img)

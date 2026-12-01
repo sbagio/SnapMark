@@ -544,6 +544,63 @@ do {
     check("replace out of range: ignored", store.annotations.isEmpty && !store.undoManager.canUndo)
 }
 
+// ─── Screenshot filenames ─────────────────────────────────────────────────────
+
+section("Screenshot filenames never overwrite")
+do {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("SnapMarkNames-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let instant = Date(timeIntervalSince1970: 1_800_000_000)
+
+    let first = ScreenshotFilename.uniqueURL(in: dir, date: instant)
+    check("first name is the plain timestamp",
+          first.lastPathComponent == ScreenshotFilename.timestamped(date: instant))
+    FileManager.default.createFile(atPath: first.path, contents: Data("a".utf8))
+
+    let second = ScreenshotFilename.uniqueURL(in: dir, date: instant)
+    check("same-second name differs from the existing file", second != first)
+    check("same-second name keeps the PNG extension", second.pathExtension == "png")
+    FileManager.default.createFile(atPath: second.path, contents: Data("b".utf8))
+
+    let third = ScreenshotFilename.uniqueURL(in: dir, date: instant)
+    check("third same-second name is distinct too", third != first && third != second)
+
+    // End-to-end: two saves back to back keep both files, whatever the clock does.
+    let img = NSImage(size: NSSize(width: 4, height: 4), flipped: false) { r in
+        NSColor.green.setFill(); r.fill(); return true
+    }
+    let saveDir = dir.appendingPathComponent("saves")
+    let a = try? ExportService.saveToDisk(img, directory: saveDir)
+    let b = try? ExportService.saveToDisk(img, directory: saveDir)
+    check("two quick saves produce two files", a != nil && b != nil && a != b)
+    let count = (try? FileManager.default.contentsOfDirectory(atPath: saveDir.path).count) ?? 0
+    check("both saved files exist on disk", count == 2)
+}
+
+// ─── Editor key routing ───────────────────────────────────────────────────────
+
+section("Editor key routing")
+do {
+    func route(_ key: UInt16, cmd: Bool = false, own: Bool = true, editing: Bool = false) -> EditorKeyCommand? {
+        EditorKeys.command(keyCode: key, command: cmd, isOwnWindow: own, isEditingText: editing)
+    }
+    check("Esc cancels the editor", route(EditorKeys.escape) == .closeEditor)
+    check("⌘C copies", route(EditorKeys.c, cmd: true) == .copy)
+    check("⌘S saves", route(EditorKeys.s, cmd: true) == .save)
+    check("⌘↩ copies and saves", route(EditorKeys.returnKey, cmd: true) == .copyAndSave)
+    check("plain C is not a shortcut", route(EditorKeys.c) == nil)
+
+    // Another editor's (or the overlay's) keystrokes are not ours to consume.
+    check("Esc in another window passes through", route(EditorKeys.escape, own: false) == nil)
+    check("⌘C in another window passes through", route(EditorKeys.c, cmd: true, own: false) == nil)
+
+    // Esc while typing a label drops only the label, never the whole editor.
+    check("Esc while typing cancels the label", route(EditorKeys.escape, editing: true) == .cancelTextEditing)
+    check("⌘C while typing still copies", route(EditorKeys.c, cmd: true, editing: true) == .copy)
+}
+
 // ─── Results ──────────────────────────────────────────────────────────────────
 
 print("\n────────────────────────────────")

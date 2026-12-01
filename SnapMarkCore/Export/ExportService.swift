@@ -88,13 +88,15 @@ public struct ExportService {
             withIntermediateDirectories: true
         )
 
-        let url = directory.appendingPathComponent(ScreenshotFilename.timestamped())
+        let url = ScreenshotFilename.uniqueURL(in: directory)
 
         guard let png = image.pngData() else {
             throw ExportError.encodingFailed
         }
 
-        try png.write(to: url)
+        // Belt and braces: never replace an existing screenshot, even if one
+        // appeared between choosing the name and writing.
+        try png.write(to: url, options: .withoutOverwriting)
         return url
     }
 
