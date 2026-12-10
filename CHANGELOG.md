@@ -15,6 +15,8 @@ All notable changes to SnapMark are documented in this file.
   root, so Spotlight lists only the installed `/Applications/SnapMark.app`.
 
 ### Fixed
+- Pasting a copied screenshot into Finder created a TIFF file. Copy now puts a PNG on
+  the clipboard: same pixels, smaller file.
 - With a monitor stacked above or below the main display, capturing on it froze the
   main display instead. The display is now matched by ID rather than by comparing
   frames in two different coordinate systems.

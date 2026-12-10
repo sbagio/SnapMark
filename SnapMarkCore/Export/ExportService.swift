@@ -61,10 +61,18 @@ public struct ExportService {
 
     // MARK: - Clipboard
 
-    public static func copyToClipboard(_ image: NSImage) {
-        let pb = NSPasteboard.general
+    /// Writes PNG explicitly: NSImage on its own only offers TIFF, which is then
+    /// what Finder saves on paste. `pb` is injectable so tests leave the user's
+    /// clipboard alone.
+    public static func copyToClipboard(_ image: NSImage, to pb: NSPasteboard = .general) throws {
+        // Encode before clearing, so a failure keeps what was on the clipboard.
+        guard let png = image.pngData() else {
+            throw ExportError.encodingFailed
+        }
         pb.clearContents()
-        pb.writeObjects([image])
+        guard pb.setData(png, forType: .png) else {
+            throw ExportError.clipboardWriteFailed
+        }
     }
 
     // MARK: - Save to Disk
@@ -102,7 +110,13 @@ public struct ExportService {
 
     public enum ExportError: Error, LocalizedError {
         case encodingFailed
+        case clipboardWriteFailed
 
-        public var errorDescription: String? { "Failed to encode image as PNG." }
+        public var errorDescription: String? {
+            switch self {
+            case .encodingFailed:       "Failed to encode image as PNG."
+            case .clipboardWriteFailed: "Failed to write the image to the clipboard."
+            }
+        }
     }
 }

@@ -195,6 +195,22 @@ do {
     } else {
         check("saveToDisk: succeeded", false)
     }
+
+    // copyToClipboard offers PNG only, so pasting into Finder makes a .png file.
+    // A private pasteboard keeps the tests off the user's clipboard.
+    let pb = NSPasteboard.withUniqueName()
+    defer { pb.releaseGlobally() }
+    check("copy: succeeds", (try? ExportService.copyToClipboard(composed, to: pb)) != nil)
+    check("copy: one item, PNG only", pb.pasteboardItems?.map(\.types) == [[.png]])
+    let copied = pb.data(forType: .png).flatMap { NSBitmapImageRep(data: $0) }
+    check("copy: keeps native pixel size", copied?.pixelsWide == 200 && copied?.pixelsHigh == 160)
+    check("copy: keeps Retina point size", copied?.size == canvas)
+    check("copy: apps can read it as an image", NSImage(pasteboard: pb) != nil)
+
+    // An image that can't be encoded must not wipe what was already there.
+    check("copy: unencodable image throws",
+          (try? ExportService.copyToClipboard(NSImage(), to: pb)) == nil)
+    check("copy: failed copy keeps the previous contents", pb.data(forType: .png) != nil)
 }
 
 // ─── Preferences ────────────────────────────────────────────────────────────────

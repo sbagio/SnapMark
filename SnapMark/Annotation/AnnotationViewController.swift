@@ -171,7 +171,14 @@ final class AnnotationViewController: NSViewController {
         // editing; commit it first or the export silently leaves it out.
         canvasView.commitTextEditing()
         let img = compositeImage()
-        if copy { ExportService.copyToClipboard(img) }
+        if copy {
+            do {
+                try ExportService.copyToClipboard(img)
+            } catch {
+                showError("Copy Failed", detail: error.localizedDescription)
+                return
+            }
+        }
         HistoryStore.shared.save(img)
         if save {
             do {
