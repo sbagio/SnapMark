@@ -1,4 +1,5 @@
 import AppKit
+import SnapMarkCore
 
 @MainActor
 protocol SelectionOverlayViewDelegate: AnyObject {
@@ -107,12 +108,7 @@ final class SelectionOverlayView: NSView {
 
     // Floating "X, Y" label that follows the cursor
     private func drawCoordinateLabel(at pos: CGPoint, in ctx: CGContext) {
-        let label = "\(Int(pos.x)), \(Int(pos.y))"
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .medium),
-            .foregroundColor: NSColor.white,
-        ]
-        let str = NSAttributedString(string: label, attributes: attrs)
+        let str = OverlayLabel.text("\(Int(pos.x)), \(Int(pos.y))")
         let textSize = str.size()
 
         // Prefer right+below the cursor; flip if near an edge
@@ -129,12 +125,7 @@ final class SelectionOverlayView: NSView {
 
     // "W × H" label shown during drag
     private func drawSizeLabel(for rect: CGRect, in ctx: CGContext) {
-        let label = "\(Int(rect.width)) × \(Int(rect.height))"
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .medium),
-            .foregroundColor: NSColor.white,
-        ]
-        let str = NSAttributedString(string: label, attributes: attrs)
+        let str = OverlayLabel.text("\(Int(rect.width)) × \(Int(rect.height))")
         let textSize = str.size()
 
         var lx = rect.midX - textSize.width / 2

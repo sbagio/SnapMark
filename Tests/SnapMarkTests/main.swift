@@ -595,6 +595,27 @@ do {
     check("both saved files exist on disk", count == 2)
 }
 
+// ─── Capture overlay labels ───────────────────────────────────────────────────
+
+section("Capture overlay labels")
+do {
+    // The overlay redraws on every mouse move. Asking for a fresh monospaced
+    // system font each time sometimes returns nil on macOS 27, which aborts the
+    // app, so the label font is made once and reused.
+    let a = OverlayLabel.text("12, 34")
+    let b = OverlayLabel.text("1280 × 720")
+    let fontA = a.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+    let fontB = b.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+    check("label has a font", fontA != nil)
+    check("every label reuses the same font object", fontA != nil && fontA === fontB)
+    check("label font is monospaced", fontA?.isFixedPitch == true)
+    check("label font is 11 pt", fontA?.pointSize == 11)
+    check("label text is white",
+          (a.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor) == .white)
+    check("label keeps its text", b.string == "1280 × 720")
+    check("label measures to a real size", a.size().width > 0 && a.size().height > 0)
+}
+
 // ─── Editor key routing ───────────────────────────────────────────────────────
 
 section("Editor key routing")

@@ -15,6 +15,10 @@ All notable changes to SnapMark are documented in this file.
   root, so Spotlight lists only the installed `/Applications/SnapMark.app`.
 
 ### Fixed
+- SnapMark crashed while you moved the pointer or dragged a selection on the capture
+  overlay. On macOS 27, asking for a new monospaced system font on every redraw
+  sometimes returns no font, and drawing the coordinate or size label without one
+  aborts the app. The label font is now made once and reused.
 - Pasting a copied screenshot into Finder created a TIFF file. Copy now puts a PNG on
   the clipboard: same pixels, smaller file.
 - With a monitor stacked above or below the main display, capturing on it froze the
