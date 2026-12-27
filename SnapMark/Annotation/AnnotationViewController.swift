@@ -64,7 +64,7 @@ final class AnnotationViewController: NSViewController {
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = true
         scrollView.autohidesScrollers = true
-        scrollView.backgroundColor = NSColor(white: 0.12, alpha: 1)
+        scrollView.backgroundColor = .underPageBackgroundColor
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(scrollView)
 

@@ -140,6 +140,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private func makeReference(_ sections: [(title: String, rows: [(String, NSTextField)])]) -> NSView {
         let size = NSFont.smallSystemFontSize
         let grid = NSGridView()
+        var nameWidth: CGFloat = 0
         for section in sections {
             let header = NSTextField(labelWithString: section.title)
             header.font = .boldSystemFont(ofSize: size)
@@ -150,10 +151,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                 let label = NSTextField(labelWithString: name)
                 label.font = .systemFont(ofSize: size)
                 label.textColor = .secondaryLabelColor
+                nameWidth = max(nameWidth, label.intrinsicContentSize.width)
                 keys.font = .systemFont(ofSize: size)
                 grid.addRow(with: [label, keys])
             }
         }
+        // A header can be wider than its rows. Without a set width, either column could take
+        // the slack, and the keys moved whenever the window was laid out again.
+        grid.column(at: 0).width = nameWidth
         grid.rowSpacing = Metrics.referenceRowSpacing
         grid.columnSpacing = Metrics.sectionSpacing
         keepOwnSize(grid)
