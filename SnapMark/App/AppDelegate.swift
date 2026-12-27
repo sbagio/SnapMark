@@ -207,18 +207,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openHistoryItem(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
+        openHistoryItem(at: url)
+    }
+
+    private func openHistoryItem(at url: URL) {
         guard
             let data    = try? Data(contentsOf: url),
             let nsImage = NSImage(data: data),
             let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil)
         else {
             Log.storage.error("Could not open history item at \(url.path, privacy: .public)")
-            let alert = NSAlert()
-            alert.messageText = "Couldn't Open Screenshot"
-            alert.informativeText = "The file may have been moved or deleted:\n\(url.lastPathComponent)"
-            alert.alertStyle = .warning
-            alert.addButton(withTitle: "OK")
-            alert.runModal()
+            presentHistoryItemAlert("Couldn't Open Screenshot", url: url)
             return
         }
 
@@ -227,11 +226,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let size = nsImage.size
         openInEditor(cgImage: cgImage, screenRect: CGRect(origin: .zero, size: size))
     }
+
+    private func copyHistoryItem(at url: URL) {
+        do {
+            try ExportService.copyToClipboard(pngAt: url)
+        } catch {
+            Log.storage.error("Could not copy history item: \(error.localizedDescription, privacy: .public)")
+            presentHistoryItemAlert("Couldn't Copy Screenshot", url: url)
+        }
+    }
+
+    private func revealHistoryItem(at url: URL) {
+        // Finder silently does nothing when asked to select a missing file.
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            Log.storage.error("Could not reveal history item at \(url.path, privacy: .public)")
+            presentHistoryItemAlert("Couldn't Show Screenshot", url: url)
+            return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    private func presentHistoryItemAlert(_ message: String, url: URL) {
+        // An accessory app isn't active, so the alert could open behind other windows.
+        NSApp.activate()
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = "The file may have been moved or deleted:\n\(url.lastPathComponent)"
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
 }
 
 // MARK: - NSMenuDelegate
 
 extension AppDelegate: NSMenuDelegate {
+    func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
+        for case let row as HistoryRowView in menu.items.map(\.view) {
+            row.isHighlighted = row.enclosingMenuItem === item
+        }
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
@@ -260,6 +295,13 @@ extension AppDelegate: NSMenuDelegate {
                 let menuItem = NSMenuItem(title: title, action: #selector(openHistoryItem(_:)), keyEquivalent: "")
                 menuItem.target = self
                 menuItem.representedObject = item.url
+                let url = item.url
+                menuItem.view = HistoryRowView(
+                    title: title,
+                    onOpen: { [weak self] in self?.openHistoryItem(at: url) },
+                    onCopy: { [weak self] in self?.copyHistoryItem(at: url) },
+                    onReveal: { [weak self] in self?.revealHistoryItem(at: url) }
+                )
                 menu.addItem(menuItem)
             }
         }

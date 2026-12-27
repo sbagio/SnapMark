@@ -4,7 +4,11 @@ All notable changes to SnapMark are documented in this file.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-27
+
 ### Added
+- Each recent screenshot in the menu has two icons: one copies it to the clipboard, the
+  other shows it in Finder. Clicking the name still reopens it in the editor.
 - Curved arrows. A freshly drawn arrow shows two handles at ⅓ and ⅔ of its length;
   drag either one to bend the shaft through it, and the arrowhead turns to follow
   the curve. Each handle drag is one undo step. The handles stay until you start

@@ -69,6 +69,15 @@ public struct ExportService {
         guard let png = image.pngData() else {
             throw ExportError.encodingFailed
         }
+        try writeToClipboard(png: png, to: pb)
+    }
+
+    /// Copies a PNG already on disk as is, without decoding and re-encoding it.
+    public static func copyToClipboard(pngAt url: URL, to pb: NSPasteboard = .general) throws {
+        try writeToClipboard(png: Data(contentsOf: url), to: pb)
+    }
+
+    private static func writeToClipboard(png: Data, to pb: NSPasteboard) throws {
         pb.clearContents()
         guard pb.setData(png, forType: .png) else {
             throw ExportError.clipboardWriteFailed

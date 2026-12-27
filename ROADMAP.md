@@ -60,7 +60,7 @@ all, and are worth protecting in any redesign.
 |---------|------|--------|-------------|
 | Freeze-frame capture | 🎯 | ✅ | The screen is grabbed the instant the hotkey fires, so open dropdowns, menus and live shares survive into the image. No native equivalent. |
 | Copy **and** save in one action | 📤 | ✅ | <kbd>⌘↩</kbd> does both. Native forces the choice up front — clipboard or file, never both. |
-| Capture history | 📤 | ✅ | The last 10 captures reopen straight into the editor from the menu bar. Native has no history; you go hunting in Finder. |
+| Capture history | 📤 | ✅ | The last 10 captures reopen straight into the editor from the menu bar, or copy or show in Finder from an icon on each row. Native has no history; you go hunting in Finder. |
 | Annotation without a detour | ✏️ | ✅ | The editor opens immediately on capture — no floating thumbnail to catch before it expires. |
 | Live coordinates during selection | ✂️ | ✅ | Full-screen crosshair with a running X, Y readout alongside W × H. Native shows dimensions only. |
 | Configurable save folder | 📤 | ✅ | **Default Save Folder…** in the menu-bar glyph menu picks where screenshots are written; falls back to `~/Screenshots` if unset or if the folder goes missing. |
