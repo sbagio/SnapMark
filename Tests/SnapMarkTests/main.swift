@@ -405,6 +405,50 @@ do {
     check("no key assigned: none", area.current(in: ["30": entry(enabled: true, [65535, 65535, 0])]) == nil)
     check("enabled without keys: Apple's default",
           area.current(in: ["30": entry(enabled: true, nil)]) == Hotkey(keyCode: 21, modifiers: [.shift, .command]))
+
+    // Saving a window is the area shortcut followed by Space, so it follows that setting.
+    let window = SystemScreenshotShortcut.saveWindow
+    let keys = { (shortcut: SystemScreenshotShortcut, settings: [String: Any]?) in
+        shortcut.keys(in: settings) { $0.displayString(keyLabel: "4") }
+    }
+    check("area: just the keys", keys(area, nil) == "⇧⌘4")
+    check("window: the area keys, then Space", keys(window, nil) == "⇧⌘4, then Space")
+    check("window: off when the area shortcut is off",
+          keys(window, ["30": entry(enabled: false, nil)]) == nil)
+    check("window: unaffected by other shortcuts",
+          keys(window, ["28": entry(enabled: false, nil)]) == "⇧⌘4, then Space")
+
+    // Saving must use the user's macOS settings (-p); copying must never write a file.
+    typealias Shortcut = SystemScreenshotShortcut
+    let arguments = { (shortcut: Shortcut) in Set(shortcut.captureArguments ?? []) }
+    check("save actions use macOS's own settings",
+          [Shortcut.saveScreen, .saveArea, .saveWindow].allSatisfy {
+              arguments($0).contains("-p") && !arguments($0).contains("-c") })
+    check("copy actions go to the clipboard",
+          [Shortcut.copyScreen, .copyArea].allSatisfy {
+              arguments($0).contains("-c") && !arguments($0).contains("-p") })
+    check("only area and window ask what to capture",
+          Shortcut.allCases.filter { arguments($0).contains("-i") } == [.saveArea, .saveWindow, .copyArea])
+    check("only the window action starts by picking a window",
+          Shortcut.allCases.filter { arguments($0).contains("-W") } == [.saveWindow])
+    check("options and recording is not a capture", Shortcut.tools.captureArguments == nil)
+}
+do {
+    let suiteName = "SnapMarkTests-\(UUID().uuidString)"
+    let d = UserDefaults(suiteName: suiteName)!
+    defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
+    check("menu: none shown until chosen", Preferences.menuSystemShortcuts(defaults: d).isEmpty)
+    Preferences.setShowsInMenu(true, .copyArea, defaults: d)
+    Preferences.setShowsInMenu(true, .saveScreen, defaults: d)
+    Preferences.setShowsInMenu(true, .saveScreen, defaults: d)
+    check("menu: chosen ones, once each, in the usual order",
+          Preferences.menuSystemShortcuts(defaults: d) == [.saveScreen, .copyArea])
+    Preferences.setShowsInMenu(false, .saveScreen, defaults: d)
+    check("menu: unticking removes only that one", Preferences.menuSystemShortcuts(defaults: d) == [.copyArea])
+    d.set(["copyArea", "junk", 3] as [Any], forKey: "snapmark.menuSystemShortcuts")
+    check("menu: unusable stored list shows none", Preferences.menuSystemShortcuts(defaults: d).isEmpty)
+    d.set(["copyArea", "gone"], forKey: "snapmark.menuSystemShortcuts")
+    check("menu: unknown names are ignored", Preferences.menuSystemShortcuts(defaults: d) == [.copyArea])
 }
 
 // ─── AnnotationStore ──────────────────────────────────────────────────────────

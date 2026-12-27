@@ -148,6 +148,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    @objc private func takeSystemScreenshot(_ sender: NSMenuItem) {
+        guard let shortcut = sender.representedObject as? SystemScreenshotShortcut else { return }
+        SystemScreenshot.take(shortcut)
+    }
+
     // MARK: - Open in Editor
 
     private func openInEditor(cgImage: CGImage, screenRect: CGRect) {
@@ -284,6 +289,8 @@ extension AppDelegate: NSMenuDelegate {
         setIcon("camera.viewfinder", on: captureItem)
         menu.addItem(captureItem)
 
+        addSystemShortcuts(to: menu)
+
         // History items — inline, no submenu
         let history = HistoryStore.shared.loadItems()
         let showsPreviews = Preferences.showsMenuPreviews()
@@ -343,6 +350,28 @@ extension AppDelegate: NSMenuDelegate {
         )
         setIcon("power", on: quitItem)
         menu.addItem(quitItem)
+    }
+
+    /// The macOS screenshot actions ticked in Settings.
+    private func addSystemShortcuts(to menu: NSMenu) {
+        let shortcuts = Preferences.menuSystemShortcuts()
+        guard !shortcuts.isEmpty else { return }
+        menu.addItem(.separator())
+        menu.addItem(.sectionHeader(title: "Native macOS"))
+        let settings = SystemScreenshotShortcut.storedSettings()
+        for shortcut in shortcuts {
+            // Still useful with its shortcut switched off, just without keys to show.
+            let title = [shortcut.title, shortcut.keys(in: settings, display: \.displayString)].compactMap { $0 }
+            let item = NSMenuItem(
+                title: title.joined(separator: "  "),
+                action: #selector(takeSystemScreenshot(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.representedObject = shortcut
+            setIcon(shortcut.symbolName, on: item)
+            menu.addItem(item)
+        }
     }
 
     private func setIcon(_ symbol: String, on item: NSMenuItem) {

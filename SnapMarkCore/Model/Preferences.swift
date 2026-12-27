@@ -12,6 +12,7 @@ public enum Preferences {
     private static let saveFolderKey = "snapmark.saveFolder"
     private static let captureHotkeyKey = "snapmark.captureHotkey"
     private static let showsMenuPreviewsKey = "snapmark.showsMenuPreviews"
+    private static let menuSystemShortcutsKey = "snapmark.menuSystemShortcuts"
 
     /// Where screenshots are written. Falls back to `~/Screenshots` when the user
     /// has never chosen a folder, or when the one they chose no longer exists —
@@ -53,6 +54,22 @@ public enum Preferences {
 
     public static func setShowsMenuPreviews(_ shows: Bool, defaults: UserDefaults = .standard) {
         defaults.set(shows, forKey: showsMenuPreviewsKey)
+    }
+
+    /// The macOS screenshot actions the user added to SnapMark's menu.
+    public static func menuSystemShortcuts(
+        defaults: UserDefaults = .standard
+    ) -> [SystemScreenshotShortcut] {
+        let stored = defaults.stringArray(forKey: menuSystemShortcutsKey) ?? []
+        return SystemScreenshotShortcut.allCases.filter { stored.contains($0.rawValue) }
+    }
+
+    public static func setShowsInMenu(
+        _ shows: Bool, _ shortcut: SystemScreenshotShortcut, defaults: UserDefaults = .standard
+    ) {
+        var shown = menuSystemShortcuts(defaults: defaults).filter { $0 != shortcut }
+        if shows { shown.append(shortcut) }
+        defaults.set(shown.map(\.rawValue), forKey: menuSystemShortcutsKey)
     }
 
     /// Falls back to the standard shortcut when none was chosen or the stored one is

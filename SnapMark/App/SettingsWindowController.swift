@@ -16,6 +16,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         static let referenceRowSpacing: CGFloat = 5
         static let referenceSectionSpacing: CGFloat = 8
         static let referenceColumnSpacing: CGFloat = 40
+        static let tickSpacing: CGFloat = 4
     }
 
     var onClose: (() -> Void)?
@@ -108,53 +109,82 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func makeSnapMarkReference() -> NSView {
-        let keys = { NSTextField(labelWithString: $0) }
+        let row = { (name: String, keys: String) in
+            (self.referenceLabel(name, color: .secondaryLabelColor) as NSView,
+             self.referenceLabel(keys) as NSView)
+        }
+        captureKeys.font = Self.referenceFont
         return makeReference([
-            ("SnapMark, from any app", [("Capture", captureKeys)]),
+            ("SnapMark, from any app", [
+                (referenceLabel("Capture", color: .secondaryLabelColor), captureKeys),
+            ]),
             ("SnapMark, in the editor", [
-                ("Copy", keys("⌘C")),
-                ("Save", keys("⌘S")),
-                ("Copy and save", keys("⌘↩")),
-                ("Undo", keys("⌘Z")),
-                ("Cancel", keys("Esc")),
+                row("Copy", "⌘C"),
+                row("Save", "⌘S"),
+                row("Copy and save", "⌘↩"),
+                row("Undo", "⌘Z"),
+                row("Cancel", "Esc"),
             ]),
         ])
     }
 
-    /// Read from System Settings, so changed or switched-off shortcuts show as they are.
+    /// Keys are read from System Settings, so changed or switched-off shortcuts show as
+    /// they are. Each row can be clicked, or ticked to add it to the menu.
     private func makeSystemReference() -> NSView {
         let settings = SystemScreenshotShortcut.storedSettings()
-        var rows = SystemScreenshotShortcut.allCases.map { shortcut in
-            (shortcut.title, shortcut.current(in: settings)?.displayString ?? "Off")
+        let shown = Preferences.menuSystemShortcuts()
+        let rows = SystemScreenshotShortcut.allCases.map { shortcut -> (NSView, NSView) in
+            let id = NSUserInterfaceItemIdentifier(shortcut.rawValue)
+            let tick = NSButton(
+                checkboxWithTitle: "", target: self, action: #selector(showInMenuToggled(_:)))
+            tick.identifier = id
+            tick.controlSize = .small
+            tick.state = shown.contains(shortcut) ? .on : .off
+            tick.toolTip = "Show in the SnapMark menu"
+            tick.setAccessibilityLabel("Show \u{201C}\(shortcut.title)\u{201D} in the SnapMark menu")
+
+            let name = referenceButton(shortcut.title, color: .linkColor)
+            let keys = referenceButton(shortcut.keys(in: settings, display: \.displayString) ?? "Off", color: .labelColor)
+            for button in [name, keys] {
+                button.identifier = id
+                button.toolTip = "Click to use it now"
+            }
+            // The same action as the name, so it would only be read out twice.
+            keys.setAccessibilityElement(false)
+            let cell = NSStackView(views: [tick, name])
+            // Without a title the checkbox has no useful baseline to align to.
+            cell.alignment = .centerY
+            cell.spacing = Metrics.tickSpacing
+            return (cell, keys)
         }
-        if let area = SystemScreenshotShortcut.saveArea.current(in: settings),
-           let index = rows.firstIndex(where: { $0.0 == SystemScreenshotShortcut.saveArea.title }) {
-            rows.insert(("Save a window", "\(area.displayString), then Space"), at: index + 1)
-        }
-        return makeReference([
-            ("macOS, from any app", rows.map { ($0.0, NSTextField(labelWithString: $0.1)) }),
-        ])
+        return makeReference([("Native macOS, from any app", rows)],
+                             note: "Click to use. Tick to show in the menu.")
     }
 
     /// One grid for all sections, so their key columns line up.
-    private func makeReference(_ sections: [(title: String, rows: [(String, NSTextField)])]) -> NSView {
-        let size = NSFont.smallSystemFontSize
+    private func makeReference(
+        _ sections: [(title: String, rows: [(NSView, NSView)])], note: String? = nil
+    ) -> NSView {
         let grid = NSGridView()
+        grid.yPlacement = .center
         var nameWidth: CGFloat = 0
+        let addWideRow = { (view: NSView) -> NSGridRow in
+            let row = grid.addRow(with: [view, NSGridCell.emptyContentView])
+            row.mergeCells(in: NSRange(location: 0, length: 2))
+            return row
+        }
         for section in sections {
             let header = NSTextField(labelWithString: section.title)
-            header.font = .boldSystemFont(ofSize: size)
-            let headerRow = grid.addRow(with: [header, NSGridCell.emptyContentView])
-            headerRow.mergeCells(in: NSRange(location: 0, length: 2))
+            header.font = .boldSystemFont(ofSize: Self.referenceFont.pointSize)
+            let headerRow = addWideRow(header)
             if grid.numberOfRows > 1 { headerRow.topPadding = Metrics.referenceSectionSpacing }
             for (name, keys) in section.rows {
-                let label = NSTextField(labelWithString: name)
-                label.font = .systemFont(ofSize: size)
-                label.textColor = .secondaryLabelColor
-                nameWidth = max(nameWidth, label.intrinsicContentSize.width)
-                keys.font = .systemFont(ofSize: size)
-                grid.addRow(with: [label, keys])
+                nameWidth = max(nameWidth, name.fittingSize.width)
+                grid.addRow(with: [name, keys])
             }
+        }
+        if let note {
+            _ = addWideRow(referenceLabel(note, color: .secondaryLabelColor))
         }
         // A header can be wider than its rows. Without a set width, either column could take
         // the slack, and the keys moved whenever the window was laid out again.
@@ -163,6 +193,24 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         grid.columnSpacing = Metrics.sectionSpacing
         keepOwnSize(grid)
         return grid
+    }
+
+    private static let referenceFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+
+    private func referenceLabel(_ text: String, color: NSColor = .labelColor) -> NSTextField {
+        let label = NSTextField(labelWithString: text)
+        label.font = Self.referenceFont
+        label.textColor = color
+        return label
+    }
+
+    private func referenceButton(_ title: String, color: NSColor) -> NSButton {
+        let button = button(title, #selector(systemShortcutClicked(_:)))
+        button.isBordered = false
+        button.alignment = .left
+        button.attributedTitle = NSAttributedString(
+            string: title, attributes: [.font: Self.referenceFont, .foregroundColor: color])
+        return button
     }
 
     /// Stops the surrounding stack from stretching a grid's rows and columns to fill the
@@ -258,6 +306,26 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func previewsToggled(_ sender: NSButton) {
         Preferences.setShowsMenuPreviews(sender.state == .on)
+    }
+
+    // MARK: - macOS shortcuts
+
+    @objc private func showInMenuToggled(_ sender: NSButton) {
+        guard let shortcut = systemShortcut(of: sender) else { return }
+        Preferences.setShowsInMenu(sender.state == .on, shortcut)
+    }
+
+    /// Settings steps out of the way, so it isn't in the picture, and comes back after.
+    /// The macOS tools stay on screen until dismissed, so for those it stays open.
+    @objc private func systemShortcutClicked(_ sender: NSButton) {
+        guard let shortcut = systemShortcut(of: sender) else { return }
+        guard shortcut != .tools else { return SystemScreenshot.take(shortcut) }
+        window?.orderOut(nil)
+        SystemScreenshot.take(shortcut) { [weak self] in self?.showWindow(nil) }
+    }
+
+    private func systemShortcut(of button: NSButton) -> SystemScreenshotShortcut? {
+        button.identifier.flatMap { SystemScreenshotShortcut(rawValue: $0.rawValue) }
     }
 
     // MARK: - NSWindowDelegate
