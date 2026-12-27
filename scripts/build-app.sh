@@ -48,8 +48,17 @@ mkdir -p "$APP_BUNDLE/Contents/Resources"
 # Binary
 cp "$BUILD_DIR/$BINARY_NAME" "$APP_BUNDLE/Contents/MacOS/$BINARY_NAME"
 
-# Info.plist — values are hardcoded; copy directly, no substitution needed
 cp "SnapMark/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
+
+# Date of the last version change, for the About window: when Info.plist was last
+# committed, or now if it has uncommitted changes or there is no git history.
+VERSION_DATE=""
+if git diff --quiet HEAD -- SnapMark/Info.plist 2>/dev/null; then
+    VERSION_DATE=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ \
+        --format=%cd -- SnapMark/Info.plist)
+fi
+VERSION_DATE="${VERSION_DATE:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+plutil -insert SnapMarkVersionDate -date "$VERSION_DATE" "$APP_BUNDLE/Contents/Info.plist"
 
 # Build AppIcon.icns using iconutil (simpler and more reliable than actool).
 # Source PNGs live in Assets.xcassets/AppIcon.appiconset/ and are pre-generated
