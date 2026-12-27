@@ -14,6 +14,7 @@ public enum EditorKeys {
     public static let c: UInt16 = 8           // kVK_ANSI_C
     public static let s: UInt16 = 1           // kVK_ANSI_S
     public static let returnKey: UInt16 = 36  // kVK_Return
+    public static let keypadEnter: UInt16 = 76  // kVK_ANSI_KeypadEnter
 
     /// The command a keyDown maps to, or nil when the editor must leave the event alone.
     ///

@@ -211,6 +211,24 @@ do {
     check("copy: unencodable image throws",
           (try? ExportService.copyToClipboard(NSImage(), to: pb)) == nil)
     check("copy: failed copy keeps the previous contents", pb.data(forType: .png) != nil)
+
+    // Copying a history file puts that file's own bytes on the clipboard.
+    let filePb = NSPasteboard.withUniqueName()
+    defer { filePb.releaseGlobally() }
+    let historyFile = try? ExportService.saveToDisk(composed, directory: dir)
+    if let historyFile {
+        check("copy file: succeeds", (try? ExportService.copyToClipboard(pngAt: historyFile, to: filePb)) != nil)
+        check("copy file: one item, PNG only", filePb.pasteboardItems?.map(\.types) == [[.png]])
+        check("copy file: bytes match the file", filePb.data(forType: .png) == (try? Data(contentsOf: historyFile)))
+        let before = filePb.data(forType: .png)
+        let missing = dir.appendingPathComponent("gone.png")
+        check("copy file: missing file throws",
+              (try? ExportService.copyToClipboard(pngAt: missing, to: filePb)) == nil)
+        check("copy file: failed copy keeps the previous contents",
+              before != nil && filePb.data(forType: .png) == before)
+    } else {
+        check("copy file: test file written", false)
+    }
 }
 
 // ─── Preferences ────────────────────────────────────────────────────────────────
