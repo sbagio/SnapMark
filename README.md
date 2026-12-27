@@ -18,7 +18,7 @@ A lightweight native macOS screenshot annotation tool that lives in your menu ba
 
 ## Requirements
 
-- macOS 13 Ventura or later
+- macOS 15 Sequoia or later
 - Xcode Command Line Tools (`xcode-select --install`)
 - Screen Recording permission (prompted on first use)
 

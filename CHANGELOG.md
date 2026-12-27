@@ -4,6 +4,21 @@ All notable changes to SnapMark are documented in this file.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-27
+
+### Added
+- The About window shows when the version last changed, after the version number, and
+  links to the GitHub repo.
+
+### Changed
+- The shortcut list in Settings separates the shortcuts that work from any app from
+  those that work only in the editor.
+- Clicking away from the About window closes it.
+
+### Fixed
+- Menu icons are requested explicitly. macOS 27 hides them by default.
+- The README listed macOS 13 as the minimum; SnapMark needs macOS 15.
+
 ## [1.4.0] - 2026-12-27
 
 ### Added

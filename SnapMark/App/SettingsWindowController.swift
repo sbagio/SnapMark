@@ -14,6 +14,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         static let contentWidth: CGFloat = 520
         static let sectionSpacing: CGFloat = 16
         static let referenceRowSpacing: CGFloat = 5
+        static let referenceSectionSpacing: CGFloat = 8
         static let referenceColumnSpacing: CGFloat = 40
     }
 
@@ -89,7 +90,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         grid.columnSpacing = Metrics.columnSpacing
         grid.rowAlignment = .firstBaseline
         grid.column(at: 0).xPlacement = .trailing
-        keepOwnWidth(grid)
+        keepOwnSize(grid)
         grid.row(at: 1).topPadding = -Metrics.columnSpacing
 
         let separator = NSBox()
@@ -108,13 +109,15 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     private func makeSnapMarkReference() -> NSView {
         let keys = { NSTextField(labelWithString: $0) }
-        return makeReference("SnapMark", [
-            ("Capture", captureKeys),
-            ("Copy", keys("⌘C")),
-            ("Save", keys("⌘S")),
-            ("Copy and save", keys("⌘↩")),
-            ("Undo", keys("⌘Z")),
-            ("Cancel", keys("Esc")),
+        return makeReference([
+            ("SnapMark, from any app", [("Capture", captureKeys)]),
+            ("SnapMark, in the editor", [
+                ("Copy", keys("⌘C")),
+                ("Save", keys("⌘S")),
+                ("Copy and save", keys("⌘↩")),
+                ("Undo", keys("⌘Z")),
+                ("Cancel", keys("Esc")),
+            ]),
         ])
     }
 
@@ -128,33 +131,40 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
            let index = rows.firstIndex(where: { $0.0 == SystemScreenshotShortcut.saveArea.title }) {
             rows.insert(("Save a window", "\(area.displayString), then Space"), at: index + 1)
         }
-        return makeReference("macOS", rows.map { ($0.0, NSTextField(labelWithString: $0.1)) })
+        return makeReference([
+            ("macOS, from any app", rows.map { ($0.0, NSTextField(labelWithString: $0.1)) }),
+        ])
     }
 
-    private func makeReference(_ title: String, _ rows: [(String, NSTextField)]) -> NSView {
+    /// One grid for all sections, so their key columns line up.
+    private func makeReference(_ sections: [(title: String, rows: [(String, NSTextField)])]) -> NSView {
         let size = NSFont.smallSystemFontSize
-        let header = NSTextField(labelWithString: "\(title) shortcuts")
-        header.font = .boldSystemFont(ofSize: size)
-        let cells = rows.map { name, keys -> [NSView] in
-            let label = NSTextField(labelWithString: name)
-            label.font = .systemFont(ofSize: size)
-            label.textColor = .secondaryLabelColor
-            keys.font = .systemFont(ofSize: size)
-            return [label, keys]
+        let grid = NSGridView()
+        for section in sections {
+            let header = NSTextField(labelWithString: section.title)
+            header.font = .boldSystemFont(ofSize: size)
+            let headerRow = grid.addRow(with: [header, NSGridCell.emptyContentView])
+            headerRow.mergeCells(in: NSRange(location: 0, length: 2))
+            if grid.numberOfRows > 1 { headerRow.topPadding = Metrics.referenceSectionSpacing }
+            for (name, keys) in section.rows {
+                let label = NSTextField(labelWithString: name)
+                label.font = .systemFont(ofSize: size)
+                label.textColor = .secondaryLabelColor
+                keys.font = .systemFont(ofSize: size)
+                grid.addRow(with: [label, keys])
+            }
         }
-        let grid = NSGridView(views: [[header, NSGridCell.emptyContentView]] + cells)
-        grid.mergeCells(inHorizontalRange: NSRange(location: 0, length: 2),
-                        verticalRange: NSRange(location: 0, length: 1))
         grid.rowSpacing = Metrics.referenceRowSpacing
         grid.columnSpacing = Metrics.sectionSpacing
-        keepOwnWidth(grid)
+        keepOwnSize(grid)
         return grid
     }
 
-    /// Stops the surrounding stack from stretching a grid's columns to fill the window.
-    /// Below the labels' own resistance, so it never truncates them.
-    private func keepOwnWidth(_ grid: NSGridView) {
+    /// Stops the surrounding stack from stretching a grid's rows and columns to fill the
+    /// space. Below the labels' own resistance, so it never truncates them.
+    private func keepOwnSize(_ grid: NSGridView) {
         grid.setContentHuggingPriority(.windowSizeStayPut, for: .horizontal)
+        grid.setContentHuggingPriority(.windowSizeStayPut, for: .vertical)
     }
 
     private func rowLabel(_ text: String) -> NSTextField {

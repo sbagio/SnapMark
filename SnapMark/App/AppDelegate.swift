@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isCapturing = false
     private var annotationControllers: [AnnotationWindowController] = []
     private var settingsController: SettingsWindowController?
+    private let aboutPanel = AboutPanel()
     private let thumbnails = ThumbnailCache(maxPixelSize: HistoryRowView.previewPixelSize)
     private var menu: NSMenu!
 
@@ -203,9 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func showAbout() {
-        // An accessory app isn't active, so the panel could open behind other windows.
-        NSApp.activate()
-        NSApp.orderFrontStandardAboutPanel(nil)
+        aboutPanel.show()
     }
 
     // MARK: - Open History Item
@@ -282,7 +281,7 @@ extension AppDelegate: NSMenuDelegate {
             keyEquivalent: ""
         )
         captureItem.target = self
-        captureItem.image = menuIcon("camera.viewfinder")
+        setIcon("camera.viewfinder", on: captureItem)
         menu.addItem(captureItem)
 
         // History items — inline, no submenu
@@ -330,24 +329,29 @@ extension AppDelegate: NSMenuDelegate {
 
         let aboutItem = NSMenuItem(title: aboutTitle, action: #selector(showAbout), keyEquivalent: "")
         aboutItem.target = self
-        aboutItem.image = menuIcon("info.circle")
+        setIcon("info.circle", on: aboutItem)
         menu.addItem(aboutItem)
         let settingsItem = NSMenuItem(
             title: "Settings\u{2026}", action: #selector(showSettings), keyEquivalent: ",")
         settingsItem.target = self
-        settingsItem.image = menuIcon("gearshape")
+        setIcon("gearshape", on: settingsItem)
         menu.addItem(settingsItem)
         let quitItem = NSMenuItem(
             title: "Quit SnapMark",
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
         )
-        quitItem.image = menuIcon("power")
+        setIcon("power", on: quitItem)
         menu.addItem(quitItem)
     }
 
-    /// Decorative: the item's title already says what it does.
-    private func menuIcon(_ symbol: String) -> NSImage? {
-        NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+    private func setIcon(_ symbol: String, on item: NSMenuItem) {
+        // Decorative: the item's title already says what it does.
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        // macOS 27 hides menu icons unless asked not to. The compiler check keeps the
+        // app building with older SDKs, which don't have the property.
+        #if compiler(>=6.4)
+        if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
+        #endif
     }
 }
