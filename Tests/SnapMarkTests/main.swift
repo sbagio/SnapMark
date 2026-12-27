@@ -289,6 +289,124 @@ do {
     }
 }
 
+// ─── Menu previews ──────────────────────────────────────────────────────────────
+
+section("Menu previews")
+do {
+    let suiteName = "SnapMarkTests-\(UUID().uuidString)"
+    let d = UserDefaults(suiteName: suiteName)!
+    defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
+    check("setting: previews are on until turned off", Preferences.showsMenuPreviews(defaults: d))
+    Preferences.setShowsMenuPreviews(false, defaults: d)
+    check("setting: off is remembered", !Preferences.showsMenuPreviews(defaults: d))
+    Preferences.setShowsMenuPreviews(true, defaults: d)
+    check("setting: on is remembered", Preferences.showsMenuPreviews(defaults: d))
+}
+do {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("SnapMarkThumbs-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    func writePNG(_ name: String, _ w: Int, _ h: Int) -> URL {
+        let url = dir.appendingPathComponent(name)
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        try? NSBitmapImageRep(cgImage: ctx.makeImage()!)
+            .representation(using: .png, properties: [:])?.write(to: url)
+        return url
+    }
+    let wide = writePNG("wide.png", 1000, 500)
+    let tiny = writePNG("tiny.png", 20, 10)
+    let broken = dir.appendingPathComponent("broken.png")
+    try? Data("not a png".utf8).write(to: broken)
+
+    let cache = ThumbnailCache(maxPixelSize: 80)
+    // Pumps the run loop rather than awaiting: one top-level await would make this
+    // whole file async.
+    func load(_ url: URL) -> CGImage? {
+        let timeout = Date(timeIntervalSinceNow: 5)
+        var finished = false
+        var image: CGImage?
+        Task { image = await cache.load(url); finished = true }
+        while !finished, Date() < timeout {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+        check("thumbnail: load of \(url.lastPathComponent) finishes", finished)
+        return image
+    }
+    check("thumbnail: nothing cached before loading", cache.cached(wide) == nil)
+    let thumb = load(wide)
+    check("thumbnail: shrunk to the limit, aspect kept", thumb?.width == 80 && thumb?.height == 40)
+    check("thumbnail: cached after loading", cache.cached(wide) != nil)
+    let small = load(tiny)
+    check("thumbnail: small images are not enlarged", small?.width == 20 && small?.height == 10)
+    let bad = load(broken)
+    check("thumbnail: unreadable file gives none", bad == nil && cache.cached(broken) == nil)
+    let gone = load(dir.appendingPathComponent("gone.png"))
+    check("thumbnail: missing file gives none", gone == nil)
+
+    cache.prune(keeping: [tiny])
+    check("prune: drops files no longer in the history", cache.cached(wide) == nil)
+    check("prune: keeps the rest", cache.cached(tiny) != nil)
+}
+
+// ─── Capture shortcut ───────────────────────────────────────────────────────────
+
+section("Capture shortcut")
+do {
+    let suiteName = "SnapMarkTests-\(UUID().uuidString)"
+    let d = UserDefaults(suiteName: suiteName)!
+    defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
+
+    check("unset: ⇧⌘2", Preferences.captureHotkey(defaults: d) == Hotkey(keyCode: 19, modifiers: [.command, .shift]))
+    let custom = Hotkey(keyCode: 8, modifiers: [.control, .option])
+    Preferences.setCaptureHotkey(custom, defaults: d)
+    check("set: remembered", Preferences.captureHotkey(defaults: d) == custom)
+    Preferences.setCaptureHotkey(.standard, defaults: d)
+    check("set back: standard again", Preferences.captureHotkey(defaults: d) == .standard)
+
+    // A damaged or unusable stored value must not leave the app without a shortcut.
+    Preferences.setCaptureHotkey(Hotkey(keyCode: 8, modifiers: []), defaults: d)
+    check("stored bare key: falls back to standard", Preferences.captureHotkey(defaults: d) == .standard)
+    d.set("junk", forKey: "snapmark.captureHotkey")
+    check("stored junk: falls back to standard", Preferences.captureHotkey(defaults: d) == .standard)
+
+    // A global shortcut without ⌘, ⌥ or ⌃ would swallow ordinary typing everywhere.
+    check("bare letter not allowed", !Hotkey(keyCode: 8, modifiers: []).isAllowed)
+    check("shift + letter not allowed", !Hotkey(keyCode: 8, modifiers: .shift).isAllowed)
+    check("control + letter allowed", Hotkey(keyCode: 8, modifiers: .control).isAllowed)
+    check("bare F-key allowed", Hotkey(keyCode: 96, modifiers: []).isAllowed)
+
+    check("modifiers in macOS order",
+          Hotkey(keyCode: 8, modifiers: [.command, .shift, .option, .control]).displayString(keyLabel: "C") == "⌃⌥⇧⌘C")
+}
+
+// ─── macOS screenshot shortcuts ─────────────────────────────────────────────────
+
+section("macOS screenshot shortcuts")
+do {
+    func entry(enabled: Bool, _ parameters: [Int]?) -> [String: Any] {
+        var entry: [String: Any] = ["enabled": enabled]
+        if let parameters { entry["value"] = ["type": "standard", "parameters": parameters] as [String: Any] }
+        return entry
+    }
+    let area = SystemScreenshotShortcut.saveArea
+    check("untouched: Apple's default", area.current(in: nil) == Hotkey(keyCode: 21, modifiers: [.shift, .command]))
+    check("other entries don't matter",
+          area.current(in: ["28": entry(enabled: false, nil)]) == Hotkey(keyCode: 21, modifiers: [.shift, .command]))
+    // ⌃⌥K: 262144 is control and 524288 option in AppKit's modifier flags.
+    check("customized: the new keys",
+          area.current(in: ["30": entry(enabled: true, [107, 40, 786_432])]) == Hotkey(keyCode: 40, modifiers: [.control, .option]))
+    check("switched off: none", area.current(in: ["30": entry(enabled: false, [52, 21, 1_179_648])]) == nil)
+    check("no key assigned: none", area.current(in: ["30": entry(enabled: true, [65535, 65535, 0])]) == nil)
+    check("enabled without keys: Apple's default",
+          area.current(in: ["30": entry(enabled: true, nil)]) == Hotkey(keyCode: 21, modifiers: [.shift, .command]))
+}
+
 // ─── AnnotationStore ──────────────────────────────────────────────────────────
 
 section("AnnotationStore")
