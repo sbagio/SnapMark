@@ -33,7 +33,7 @@ make install   # builds and copies SnapMark.app to /Applications
 
 Then open **System Settings → Privacy & Security → Screen Recording** and enable SnapMark. Restart the app once after granting permission.
 
-From then on, **Cmd+Shift+2** from anywhere triggers a capture.
+From then on, **Cmd+Shift+2** from anywhere triggers a capture. Change the shortcut and the save folder under **Settings…** in the menu.
 
 ## Build targets
 

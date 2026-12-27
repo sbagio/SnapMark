@@ -4,6 +4,21 @@ All notable changes to SnapMark are documented in this file.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-27
+
+### Added
+- **About SnapMark** in the menu shows the installed version and opens the standard
+  macOS About window.
+- Recent screenshots in the menu show a small preview.
+- **Settings…** in the menu: change the capture shortcut, choose the save folder, and
+  turn the previews on or off.
+- Settings also lists SnapMark's shortcuts next to the screenshot shortcuts built into
+  macOS, read from System Settings.
+- Every menu item has an icon.
+
+### Changed
+- The save folder moved from the menu into Settings.
+
 ## [1.3.0] - 2026-12-27
 
 ### Added

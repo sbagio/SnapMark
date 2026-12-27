@@ -63,8 +63,8 @@ all, and are worth protecting in any redesign.
 | Capture history | 📤 | ✅ | The last 10 captures reopen straight into the editor from the menu bar, or copy or show in Finder from an icon on each row. Native has no history; you go hunting in Finder. |
 | Annotation without a detour | ✏️ | ✅ | The editor opens immediately on capture — no floating thumbnail to catch before it expires. |
 | Live coordinates during selection | ✂️ | ✅ | Full-screen crosshair with a running X, Y readout alongside W × H. Native shows dimensions only. |
-| Configurable save folder | 📤 | ✅ | **Default Save Folder…** in the menu-bar glyph menu picks where screenshots are written; falls back to `~/Screenshots` if unset or if the folder goes missing. |
-| Region capture | 🎯 | ✅ | <kbd>⌘⇧2</kbd> drag-to-select, with <kbd>Esc</kbd> to cancel. |
+| Configurable save folder | 📤 | ✅ | **Settings…** in the menu-bar glyph menu picks where screenshots are written; falls back to `~/Screenshots` if unset or if the folder goes missing. |
+| Region capture | 🎯 | ✅ | <kbd>⌘⇧2</kbd> (configurable in **Settings…**) drag-to-select, with <kbd>Esc</kbd> to cancel. |
 | Arrow, rectangle, text, highlight | ✏️ | ✅ | Four annotation tools, 8-colour palette, three stroke widths. |
 | Undo | ✏️ | ✅ | <kbd>⌘Z</kbd>, backed by a real `UndoManager`. |
 | Retina-resolution export | 📤 | ✅ | Exports at the display's native backing scale, not downscaled to 1x. |

@@ -10,6 +10,8 @@ import Foundation
 public enum Preferences {
 
     private static let saveFolderKey = "snapmark.saveFolder"
+    private static let captureHotkeyKey = "snapmark.captureHotkey"
+    private static let showsMenuPreviewsKey = "snapmark.showsMenuPreviews"
 
     /// Where screenshots are written. Falls back to `~/Screenshots` when the user
     /// has never chosen a folder, or when the one they chose no longer exists —
@@ -36,9 +38,33 @@ public enum Preferences {
         defaults.removeObject(forKey: saveFolderKey)
     }
 
-    /// True when the user has picked a folder that is still valid — the menu uses
-    /// this to decide whether "Reset to Default" is worth offering.
+    /// True when the user has picked a folder that is still valid — Settings uses
+    /// this to decide whether Reset is worth offering.
     public static func hasCustomSaveFolder(defaults: UserDefaults = .standard) -> Bool {
         defaults.string(forKey: saveFolderKey) != nil
+    }
+
+    /// Whether recent screenshots in the menu show a thumbnail. On until turned off;
+    /// `bool(forKey:)` alone would read a never-set key as off.
+    public static func showsMenuPreviews(defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: showsMenuPreviewsKey) == nil
+            || defaults.bool(forKey: showsMenuPreviewsKey)
+    }
+
+    public static func setShowsMenuPreviews(_ shows: Bool, defaults: UserDefaults = .standard) {
+        defaults.set(shows, forKey: showsMenuPreviewsKey)
+    }
+
+    /// Falls back to the standard shortcut when none was chosen or the stored one is
+    /// unusable, so capturing is never left without a shortcut.
+    public static func captureHotkey(defaults: UserDefaults = .standard) -> Hotkey {
+        guard let stored = defaults.array(forKey: captureHotkeyKey) as? [Int], stored.count == 2,
+              let keyCode = UInt16(exactly: stored[0]) else { return .standard }
+        let hotkey = Hotkey(keyCode: keyCode, modifiers: Hotkey.Modifiers(rawValue: stored[1]))
+        return hotkey.isAllowed ? hotkey : .standard
+    }
+
+    public static func setCaptureHotkey(_ hotkey: Hotkey, defaults: UserDefaults = .standard) {
+        defaults.set([Int(hotkey.keyCode), hotkey.modifiers.rawValue], forKey: captureHotkeyKey)
     }
 }

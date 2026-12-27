@@ -10,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var overlayController: OverlayWindowController?
     private var isCapturing = false
     private var annotationControllers: [AnnotationWindowController] = []
+    private var settingsController: SettingsWindowController?
+    private let thumbnails = ThumbnailCache(maxPixelSize: HistoryRowView.previewPixelSize)
     private var menu: NSMenu!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -20,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeyManager.onFire = { [weak self] in
             self?.startCapture()
         }
-        hotkeyManager.register()
+        hotkeyManager.start()
     }
 
     // MARK: - Permission
@@ -53,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        hotkeyManager.unregister()
+        hotkeyManager.stop()
     }
 
     // MARK: - Menu Bar
@@ -172,35 +174,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// in the gap between the overlay closing and the editor opening.
     private func updateActivationPolicy() {
         let ownsWindows = overlayController != nil || !annotationControllers.isEmpty
+            || settingsController != nil
         let desired: NSApplication.ActivationPolicy = ownsWindows ? .regular : .accessory
         guard NSApp.activationPolicy() != desired else { return }
         NSApp.setActivationPolicy(desired)
     }
 
-    // MARK: - Save Folder
+    // MARK: - Settings
 
-    @objc private func chooseSaveFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-        panel.directoryURL = Preferences.saveFolder()
-        panel.message = "Choose where SnapMark saves screenshots."
-        panel.prompt = "Choose"
-
-        // An accessory app is never the active app, so the panel would open behind
-        // whatever is in front unless we activate first.
-        NSApp.activate()
-
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        Preferences.setSaveFolder(url)
-        Log.storage.info("Save folder set to \(url.path, privacy: .public)")
+    @objc private func showSettings() {
+        let controller = settingsController ?? SettingsWindowController(hotkeys: hotkeyManager)
+        settingsController = controller
+        controller.onClose = { [weak self] in
+            self?.settingsController = nil
+            self?.updateActivationPolicy()
+        }
+        updateActivationPolicy()
+        controller.showWindow(nil)
     }
 
-    @objc private func resetSaveFolder() {
-        Preferences.resetSaveFolder()
-        Log.storage.info("Save folder reset to \(Preferences.saveFolder().path, privacy: .public)")
+    // MARK: - About
+
+    /// The version sits in the title so it can be read without opening the panel.
+    private var aboutTitle: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        // A bare `swift run` binary has no Info.plist, so no version.
+        return ["About SnapMark", version.map { "v\($0)" }].compactMap { $0 }.joined(separator: " ")
+    }
+
+    @objc private func showAbout() {
+        // An accessory app isn't active, so the panel could open behind other windows.
+        NSApp.activate()
+        NSApp.orderFrontStandardAboutPanel(nil)
     }
 
     // MARK: - Open History Item
@@ -271,12 +276,19 @@ extension AppDelegate: NSMenuDelegate {
         menu.removeAllItems()
 
         // Capture
-        let captureItem = NSMenuItem(title: "Capture  ⌘⇧2", action: #selector(startCapture), keyEquivalent: "")
+        let captureItem = NSMenuItem(
+            title: "Capture  \(Preferences.captureHotkey().displayString)",
+            action: #selector(startCapture),
+            keyEquivalent: ""
+        )
         captureItem.target = self
+        captureItem.image = menuIcon("camera.viewfinder")
         menu.addItem(captureItem)
 
         // History items — inline, no submenu
         let history = HistoryStore.shared.loadItems()
+        let showsPreviews = Preferences.showsMenuPreviews()
+        thumbnails.prune(keeping: showsPreviews ? history.map(\.url) : [])
         if !history.isEmpty {
             menu.addItem(.separator())
             for item in history {
@@ -296,44 +308,46 @@ extension AppDelegate: NSMenuDelegate {
                 menuItem.target = self
                 menuItem.representedObject = item.url
                 let url = item.url
-                menuItem.view = HistoryRowView(
+                let row = HistoryRowView(
                     title: title,
+                    showsPreview: showsPreviews,
                     onOpen: { [weak self] in self?.openHistoryItem(at: url) },
                     onCopy: { [weak self] in self?.copyHistoryItem(at: url) },
                     onReveal: { [weak self] in self?.revealHistoryItem(at: url) }
                 )
+                menuItem.view = row
+                if showsPreviews {
+                    row.preview = thumbnails.cached(url)
+                    if row.preview == nil {
+                        Task { [weak row, thumbnails] in row?.preview = await thumbnails.load(url) }
+                    }
+                }
                 menu.addItem(menuItem)
             }
         }
 
         menu.addItem(.separator())
 
-        let folder = Preferences.saveFolder()
-        let folderItem = NSMenuItem(
-            title: "Default Save Folder\u{2026}",
-            action: #selector(chooseSaveFolder),
-            keyEquivalent: ""
-        )
-        folderItem.target = self
-        // The path is long and changes; a tooltip shows it without widening the menu.
-        folderItem.toolTip = folder.path
-        menu.addItem(folderItem)
-
-        if Preferences.hasCustomSaveFolder() {
-            let resetItem = NSMenuItem(
-                title: "Reset Save Folder to Default",
-                action: #selector(resetSaveFolder),
-                keyEquivalent: ""
-            )
-            resetItem.target = self
-            menu.addItem(resetItem)
-        }
-
-        menu.addItem(.separator())
-        menu.addItem(NSMenuItem(
+        let aboutItem = NSMenuItem(title: aboutTitle, action: #selector(showAbout), keyEquivalent: "")
+        aboutItem.target = self
+        aboutItem.image = menuIcon("info.circle")
+        menu.addItem(aboutItem)
+        let settingsItem = NSMenuItem(
+            title: "Settings\u{2026}", action: #selector(showSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        settingsItem.image = menuIcon("gearshape")
+        menu.addItem(settingsItem)
+        let quitItem = NSMenuItem(
             title: "Quit SnapMark",
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
-        ))
+        )
+        quitItem.image = menuIcon("power")
+        menu.addItem(quitItem)
+    }
+
+    /// Decorative: the item's title already says what it does.
+    private func menuIcon(_ symbol: String) -> NSImage? {
+        NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
     }
 }

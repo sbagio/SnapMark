@@ -1,7 +1,7 @@
 import AppKit
 import SnapMarkCore
 
-/// A recent-screenshot row in the menu: click the name to reopen it in the editor,
+/// A recent-screenshot row in the menu, with an optional thumbnail: click the name to reopen it in the editor,
 /// or one of the trailing icons to copy it or show it in Finder.
 ///
 /// AppKit leaves highlighting and clicks to the view once a menu item has one, so
@@ -11,12 +11,28 @@ final class HistoryRowView: NSView {
 
     private enum Metrics {
         static let rowHeight: CGFloat = 24
-        static let textInset: CGFloat = 16
+        static let leadingInset: CGFloat = 16
         static let trailingInset: CGFloat = 12
         static let textToIcons: CGFloat = 16
         static let iconSpacing: CGFloat = 2
         static let highlightInset: CGFloat = 5
         static let highlightRadius: CGFloat = 7
+        static let previewSize = NSSize(width: 44, height: 28)
+        static let previewRowHeight: CGFloat = 36
+        static let previewToText: CGFloat = 8
+        // Matches the icon column of the standard items around the rows.
+        static let iconWidth: CGFloat = 14
+        static let iconPointSize: CGFloat = 11
+        static let iconToText: CGFloat = 6
+    }
+
+    /// The longest side of a preview, in pixels on a Retina display.
+    static let previewPixelSize = Int(max(Metrics.previewSize.width, Metrics.previewSize.height)) * 2
+
+    /// Set once loaded; the space for it is reserved from the start.
+    var preview: CGImage? {
+        get { previewView?.image }
+        set { previewView?.image = newValue }
     }
 
     var isHighlighted = false {
@@ -29,6 +45,8 @@ final class HistoryRowView: NSView {
         }
     }
 
+    private let previewView: PreviewView?
+    private let icon = NSImageView()
     private let label: NSTextField
     private let copyButton: MenuIconButton
     private let revealButton: MenuIconButton
@@ -38,10 +56,12 @@ final class HistoryRowView: NSView {
 
     init(
         title: String,
+        showsPreview: Bool,
         onOpen: @escaping @MainActor () -> Void,
         onCopy: @escaping @MainActor () -> Void,
         onReveal: @escaping @MainActor () -> Void
     ) {
+        previewView = showsPreview ? PreviewView() : nil
         label = NSTextField(labelWithString: title)
         copyButton = MenuIconButton(symbol: "doc.on.doc", label: "Copy")
         revealButton = MenuIconButton(symbol: "folder", label: "Show in Finder")
@@ -62,8 +82,8 @@ final class HistoryRowView: NSView {
             view.centerYAnchor.constraint(equalTo: centerYAnchor).isActive = true
         }
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: Metrics.rowHeight),
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.textInset),
+            heightAnchor.constraint(
+                equalToConstant: showsPreview ? Metrics.previewRowHeight : Metrics.rowHeight),
             copyButton.leadingAnchor.constraint(
                 greaterThanOrEqualTo: label.trailingAnchor, constant: Metrics.textToIcons),
             revealButton.leadingAnchor.constraint(
@@ -71,6 +91,22 @@ final class HistoryRowView: NSView {
             revealButton.trailingAnchor.constraint(
                 equalTo: trailingAnchor, constant: -Metrics.trailingInset),
         ])
+        icon.image = NSImage(systemSymbolName: "photo", accessibilityDescription: nil)
+        icon.symbolConfiguration = .init(pointSize: Metrics.iconPointSize, weight: .regular)
+        let leading: NSView = previewView ?? icon
+        leading.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(leading)
+        NSLayoutConstraint.activate([
+            leading.widthAnchor.constraint(
+                equalToConstant: showsPreview ? Metrics.previewSize.width : Metrics.iconWidth),
+            leading.centerYAnchor.constraint(equalTo: centerYAnchor),
+            leading.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Metrics.leadingInset),
+            label.leadingAnchor.constraint(
+                equalTo: leading.trailingAnchor,
+                constant: showsPreview ? Metrics.previewToText : Metrics.iconToText),
+        ])
+        previewView?.heightAnchor.constraint(
+            equalToConstant: Metrics.previewSize.height).isActive = true
         // The menu sizes itself from the frame, then stretches rows to its width.
         frame.size = fittingSize
         autoresizingMask = .width
@@ -96,6 +132,7 @@ final class HistoryRowView: NSView {
 
     private func updateColors() {
         label.textColor = isHighlighted ? .selectedMenuItemTextColor : .labelColor
+        icon.contentTintColor = label.textColor
         for button in [copyButton, revealButton] {
             button.contentTintColor = isHighlighted ? .selectedMenuItemTextColor : .secondaryLabelColor
         }
@@ -154,6 +191,41 @@ final class HistoryRowView: NSView {
         RunLoop.main.perform(inModes: [.default]) {
             MainActor.assumeIsolated { action() }
         }
+    }
+}
+
+/// A screenshot scaled to fit, with a hairline edge so a white capture stays visible
+/// on a light menu.
+@MainActor
+private final class PreviewView: NSView {
+
+    private static let cornerRadius: CGFloat = 3
+
+    var image: CGImage? {
+        didSet { needsDisplay = true }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let image, let context = NSGraphicsContext.current?.cgContext else { return }
+        let size = CGSize(width: image.width, height: image.height)
+        // Never enlarged: one image pixel covers at least one screen pixel.
+        let scale = min(bounds.width / size.width, bounds.height / size.height,
+                        1 / (window?.backingScaleFactor ?? 1))
+        let fitted = CGSize(width: size.width * scale, height: size.height * scale)
+        let rect = CGRect(
+            x: bounds.midX - fitted.width / 2, y: bounds.midY - fitted.height / 2,
+            width: fitted.width, height: fitted.height)
+        let edge = NSBezierPath(
+            roundedRect: rect.insetBy(dx: 0.5, dy: 0.5),
+            xRadius: Self.cornerRadius, yRadius: Self.cornerRadius)
+
+        context.saveGState()
+        edge.addClip()
+        context.interpolationQuality = .high
+        context.draw(image, in: rect)
+        context.restoreGState()
+        NSColor.separatorColor.setStroke()
+        edge.stroke()
     }
 }
 
