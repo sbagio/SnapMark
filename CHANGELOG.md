@@ -4,6 +4,13 @@ All notable changes to SnapMark are documented in this file.
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-27
+
+### Fixed
+- The area around a screenshot in the editor follows the system's light or dark mode. It
+  was always dark.
+- The shortcut list in Settings no longer shifts when the mode changes while it is open.
+
 ## [1.5.0] - 2026-12-27
 
 ### Added
