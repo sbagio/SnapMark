@@ -4,6 +4,16 @@ All notable changes to SnapMark are documented in this file.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-27
+
+### Added
+- The macOS screenshot actions listed in Settings can be clicked to use them. They save
+  with your macOS screenshot settings, as the shortcuts do.
+- Tick a macOS action in Settings to add it to the SnapMark menu.
+
+### Changed
+- The macOS shortcut list in Settings is titled "Native macOS".
+
 ## [1.5.1] - 2026-12-27
 
 ### Fixed
