@@ -4,6 +4,7 @@ import AppKit
 public enum AnnotationItem {
     case arrow(ArrowAnnotation)
     case rectangle(RectAnnotation)
+    case pencil(PencilAnnotation)
     case text(TextAnnotation)
     case highlight(HighlightAnnotation)
 
@@ -46,6 +47,22 @@ public enum AnnotationItem {
         public var strokeWidth: CGFloat
         public init(rect: CGRect, color: NSColor, strokeWidth: CGFloat) {
             self.rect = rect; self.color = color; self.strokeWidth = strokeWidth
+        }
+    }
+
+    /// A freehand line through every position the mouse passed while drawing.
+    public struct PencilAnnotation {
+        public private(set) var points: [CGPoint]
+        public var color: NSColor
+        public var strokeWidth: CGFloat
+
+        public init(start: CGPoint, color: NSColor, strokeWidth: CGFloat) {
+            self.points = [start]; self.color = color; self.strokeWidth = strokeWidth
+        }
+
+        public mutating func extend(to point: CGPoint) {
+            guard point != points.last else { return }
+            points.append(point)
         }
     }
 

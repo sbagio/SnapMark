@@ -3,6 +3,7 @@ import Foundation
 public enum DrawingTool: String, CaseIterable {
     case arrow
     case rectangle
+    case pencil
     case text
     case highlight
 }

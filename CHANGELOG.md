@@ -4,6 +4,16 @@ All notable changes to SnapMark are documented in this file.
 
 ## [Unreleased]
 
+## [1.7.0] - 2027-01-02
+
+### Added
+- A pencil in the editor for drawing freely with the mouse, in the chosen color and
+  thickness.
+
+### Changed
+- Editor windows for small captures are slightly wider, and captures under 710 points
+  wide (was 650) use the compact toolbar, to fit the extra tool.
+
 ## [1.6.0] - 2026-12-27
 
 ### Added
