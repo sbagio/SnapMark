@@ -23,6 +23,7 @@ struct ToolbarView: View {
             // Tool buttons
             ToolButton(icon: "arrow.up.right", label: "Arrow",     isSelected: store.currentTool == .arrow)     { store.currentTool = .arrow }
             ToolButton(icon: "rectangle",      label: "Rectangle", isSelected: store.currentTool == .rectangle) { store.currentTool = .rectangle }
+            ToolButton(icon: "pencil.and.scribble", label: "Pencil", isSelected: store.currentTool == .pencil)  { store.currentTool = .pencil }
             ToolButton(icon: "text.cursor",    label: "Text",      isSelected: store.currentTool == .text)      { store.currentTool = .text }
             ToolButton(icon: "highlighter",    label: "Highlight", isSelected: store.currentTool == .highlight) { store.currentTool = .highlight }
 

@@ -19,6 +19,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     // In-progress drawing state
     private var inProgressStart: CGPoint?
     private var inProgressCurrent: CGPoint?
+    private var inProgressStroke: AnnotationItem.PencilAnnotation?
 
     // Active text field for text tool
     private var activeTextField: NSTextField?
@@ -59,7 +60,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
 
     override func resetCursorRects() {
         switch store.currentTool {
-        case .arrow, .rectangle, .highlight:
+        case .arrow, .rectangle, .pencil, .highlight:
             addCursorRect(bounds, cursor: .crosshair)
         case .text:
             addCursorRect(bounds, cursor: .iBeam)
@@ -112,6 +113,10 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     }
 
     private func drawInProgress(in ctx: CGContext) {
+        if let stroke = inProgressStroke {
+            AnnotationRenderer.draw(.pencil(stroke), in: ctx)
+            return
+        }
         guard let start = inProgressStart, let current = inProgressCurrent else { return }
 
         ctx.saveGState()
@@ -130,8 +135,8 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         case .highlight:
             let rect = normalizedRect(from: start, to: current)
             AnnotationRenderer.drawHighlight(rect, color: color, in: ctx)
-        case .text:
-            break  // Text handled by NSTextField subview
+        case .pencil, .text:
+            break  // The pencil is drawn above; text is an NSTextField subview
         }
         ctx.restoreGState()
     }
@@ -157,6 +162,10 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         case .arrow, .rectangle, .highlight:
             inProgressStart = point
             inProgressCurrent = point
+        case .pencil:
+            inProgressStroke = AnnotationItem.PencilAnnotation(
+                start: point, color: store.currentColor, strokeWidth: store.strokeWidth)
+            needsDisplay = true
         case .text:
             placeTextField(at: point)
         }
@@ -170,6 +179,11 @@ final class CanvasView: NSView, NSTextFieldDelegate {
             case .second: preview.bend2 = point
             }
             bendPreview = preview
+            needsDisplay = true
+            return
+        }
+        if inProgressStroke != nil {
+            inProgressStroke?.extend(to: point)
             needsDisplay = true
             return
         }
@@ -188,6 +202,12 @@ final class CanvasView: NSView, NSTextFieldDelegate {
             draggingHandle = nil
             bendPreview = nil
             needsDisplay = true
+            return
+        }
+
+        if let stroke = inProgressStroke {
+            inProgressStroke = nil
+            store.add(.pencil(stroke))
             return
         }
 
@@ -233,7 +253,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
                 color: store.currentColor
             )))
 
-        case .text:
+        case .pencil, .text:
             break
         }
     }

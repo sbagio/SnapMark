@@ -4,10 +4,13 @@ import CoreGraphics
 /// independently of AppKit windows.
 public enum WindowSizing {
 
-    public static let minWidth:  CGFloat = 420
+    /// Fits the compact toolbar at its widest (471 pt), so the toolbar never has to widen
+    /// the window. Measure both toolbars again when adding a control.
+    public static let minWidth:  CGFloat = 480
     public static let minHeight: CGFloat = 200
-    /// Captures narrower than this use the compact (dropdown) toolbar.
-    public static let compactThreshold: CGFloat = 650
+    /// Captures narrower than this use the compact (dropdown) toolbar. The full one is
+    /// 704 pt at its widest.
+    public static let compactThreshold: CGFloat = 710
     /// Height of the editor's action toolbar, in points.
     public static let toolbarHeight: CGFloat = 44
     /// Editor window is capped at this fraction of the visible screen.

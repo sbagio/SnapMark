@@ -44,11 +44,12 @@ for t in StrokeThickness.allCases {
 }
 
 section("DrawingTool")
-check("all 4 tools present", DrawingTool.allCases.count == 4)
+check("all 5 tools present", DrawingTool.allCases.count == 5)
 check("contains .arrow",     DrawingTool.allCases.contains(.arrow))
 check("contains .rectangle", DrawingTool.allCases.contains(.rectangle))
 check("contains .text",      DrawingTool.allCases.contains(.text))
 check("contains .highlight", DrawingTool.allCases.contains(.highlight))
+check("contains .pencil",    DrawingTool.allCases.contains(.pencil))
 
 // ─── WindowSizing ─────────────────────────────────────────────────────────────
 
@@ -67,11 +68,11 @@ let moderate = WindowSizing.compute(captureSize: CGSize(width: 800, height: 600)
 check("moderate capture: native width preserved",   moderate.width  == 800)
 check("moderate capture: toolbar height included",  moderate.height == 600 + 44)
 
-check("isCompact(649) == true",  WindowSizing.isCompact(captureWidth: 649))
+check("isCompact(709) == true",  WindowSizing.isCompact(captureWidth: 709))
 check("isCompact(0) == true",    WindowSizing.isCompact(captureWidth: 0))
-check("isCompact(650) == false", !WindowSizing.isCompact(captureWidth: 650))
+check("isCompact(710) == false", !WindowSizing.isCompact(captureWidth: 710))
 check("isCompact(1000) == false",!WindowSizing.isCompact(captureWidth: 1000))
-check("compactThreshold == 650", WindowSizing.compactThreshold == 650)
+check("compactThreshold == 710", WindowSizing.compactThreshold == 710)
 
 // ─── CaptureGeometry ────────────────────────────────────────────────────────────
 
@@ -741,6 +742,62 @@ do {
 }
 
 // ─── Screenshot filenames ─────────────────────────────────────────────────────
+
+section("Pencil")
+do {
+    let size = 200
+    let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+                        space: CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+    ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
+    let base = ctx.makeImage()!
+
+    func drawn(_ points: [CGPoint], _ color: NSColor = .red, width: CGFloat = 4) -> NSBitmapImageRep {
+        var stroke = AnnotationItem.PencilAnnotation(start: points[0], color: color, strokeWidth: width)
+        points.dropFirst().forEach { stroke.extend(to: $0) }
+        let image = ExportService.compositeImage(
+            baseImage: base, annotations: [.pencil(stroke)], canvasSize: CGSize(width: size, height: size))
+        return image.representations.first as! NSBitmapImageRep
+    }
+    func isMarked(_ rep: NSBitmapImageRep, _ x: Int, _ y: Int) -> Bool {
+        (rep.colorAt(x: x, y: y)?.blueComponent ?? 1) < 0.5
+    }
+    func markedPixels(_ rep: NSBitmapImageRep) -> Int {
+        (0..<size).reduce(0) { sum, y in sum + (0..<size).filter { isMarked(rep, $0, y) }.count }
+    }
+
+    // A "V": down to the bottom middle, then up again.
+    let down = (0...14).map { CGPoint(x: 30 + $0 * 5, y: 30 + $0 * 10) }
+    let up = (1...14).map { CGPoint(x: 100 + $0 * 5, y: 170 - $0 * 10) }
+    let v = drawn(down + up)
+    check("starts where the mouse went down", isMarked(v, 30, 30))
+    check("ends where the mouse was released", isMarked(v, 170, 30))
+    check("follows the path on the way", isMarked(v, 65, 100) && isMarked(v, 135, 100))
+    check("the sharp turn isn't cut off", isMarked(v, 100, 166))
+    check("no line between the two ends", !isMarked(v, 100, 30))
+    check("open shapes aren't filled", !isMarked(v, 100, 80))
+
+    let green = drawn(down, NSColor(red: 0, green: 1, blue: 0, alpha: 1)).colorAt(x: 65, y: 100)!
+    check("uses its own color", green.greenComponent > 0.9 && green.redComponent < 0.2)
+    check("thicker strokes cover more", markedPixels(drawn(down, width: 8)) > markedPixels(drawn(down, width: 3)) * 2)
+
+    let dot = drawn([CGPoint(x: 50, y: 50)], width: 6)
+    check("a click leaves a dot", isMarked(dot, 50, 50))
+    check("the dot is as wide as the stroke", (20...45).contains(markedPixels(dot)))
+
+    var still = AnnotationItem.PencilAnnotation(start: .zero, color: .red, strokeWidth: 3)
+    still.extend(to: .zero)
+    still.extend(to: CGPoint(x: 5, y: 0))
+    still.extend(to: CGPoint(x: 5, y: 0))
+    check("repeated positions are stored once", still.points == [.zero, CGPoint(x: 5, y: 0)])
+
+    let store = AnnotationStore()
+    store.add(.rectangle(.init(rect: .zero, color: .red, strokeWidth: 1)))
+    store.add(.pencil(still))
+    store.undo()
+    check("a whole stroke is one undo step", store.annotations.count == 1)
+}
 
 section("Screenshot filenames never overwrite")
 do {

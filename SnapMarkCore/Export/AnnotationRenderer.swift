@@ -12,6 +12,8 @@ public enum AnnotationRenderer {
             drawArrow(a, in: ctx)
         case .rectangle(let r):
             drawRect(r.rect, color: r.color, strokeWidth: r.strokeWidth, in: ctx)
+        case .pencil(let p):
+            drawPencil(p, in: ctx)
         case .text(let t):
             drawText(t.content, at: t.origin, color: t.color, fontSize: t.fontSize, in: ctx)
         case .highlight(let h):
@@ -61,6 +63,29 @@ public enum AnnotationRenderer {
         ctx.setStrokeColor(color.cgColor)
         ctx.setLineWidth(strokeWidth)
         ctx.stroke(rect)
+    }
+
+    // MARK: - Pencil
+
+    public static func drawPencil(_ stroke: AnnotationItem.PencilAnnotation, in ctx: CGContext) {
+        let points = stroke.points
+        guard let first = points.first, let last = points.last else { return }
+        ctx.setStrokeColor(stroke.color.cgColor)
+        ctx.setLineWidth(stroke.strokeWidth)
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+
+        // Mouse positions are far apart in a quick stroke, and joining them directly shows
+        // corners. Curving between the midpoints, with the positions as control points,
+        // gives a smooth line that stays close to where the mouse went.
+        ctx.move(to: first)
+        for (point, next) in zip(points.dropFirst(), points.dropFirst(2)) {
+            let middle = CGPoint(x: (point.x + next.x) / 2, y: (point.y + next.y) / 2)
+            ctx.addQuadCurve(to: middle, control: point)
+        }
+        // For a single click this is a line to itself, which the round cap makes a dot.
+        ctx.addLine(to: last)
+        ctx.strokePath()
     }
 
     // MARK: - Text
